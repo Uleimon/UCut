@@ -23,6 +23,9 @@ public sealed class ClipMetadata
     /// <summary>Made without a transcript (Instant Clip off): the subtitles can still be made later.</summary>
     public bool SubtitlesPending { get; set; }
 
+    /// <summary>Title and hashtags are written into the video file itself (see <see cref="VideoTags"/>).</summary>
+    public bool TagsInVideo { get; set; }
+
     /// <summary>Seconds (from the clip start) where someone laughs.</summary>
     public List<double> Laughs { get; set; } = [];
     public ScoreInfo Score { get; set; } = new();

@@ -271,6 +271,32 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private bool _oldClipsTagged;
+
+    /// <summary>Once per start, in the background: older clips get title and hashtags into the video file.</summary>
+    private async Task TagOldClipsAsync()
+    {
+        var ffmpeg = Engine.Settings.FfmpegPath;
+        var folder = Engine.Settings.OutputFolder;
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+        {
+            return;
+        }
+
+        try
+        {
+            var n = await Task.Run(() => UCut.Metadata.VideoTags.TagOldClipsAsync(ffmpeg, folder, msg => _ui.BeginInvoke(() => Log.Write(msg))));
+            if (n > 0)
+            {
+                Log.Write($"Titel und Hashtags in {n} ältere Clips geschrieben (steht jetzt auch in den Video-Eigenschaften).");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Log.Write($"Titel/Hashtags für ältere Clips: {ex.Message}");
+        }
+    }
+
     public async Task CheckToolsAsync()
     {
         var t = await Engine.CheckToolsAsync();
@@ -287,6 +313,12 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
 
         ToolWarning = string.Join(" · ", missing);
         Settings.UpdateTools(t);
+        if (t.Ffmpeg && !_oldClipsTagged)
+        {
+            _oldClipsTagged = true;
+            _ = TagOldClipsAsync();
+        }
+
         if (missing.Count == 0 || UseDownloadedTools())
         {
             return;

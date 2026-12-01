@@ -36,6 +36,7 @@ public static class VideoTags
             await ProcessRunner.RunCheckedAsync(ffmpegPath,
                 ["-v", "error", "-y", "-i", video, "-map", "0", "-c", "copy", .. Args(m), "-movflags", "+faststart", tmp], ct: ct).ConfigureAwait(false);
             FileRetry.Move(tmp, video);
+            m.TagsInVideo = true;
         }
         finally
         {
@@ -44,5 +45,30 @@ public static class VideoTags
                 File.Delete(tmp);
             }
         }
+    }
+
+    /// <summary>
+    /// Clips made before 0.10.1 have no tags in the file yet: writes them, one clip after the other, and remembers it
+    /// in the info file. A clip that is busy (e.g. playing) is simply tried again next time. Returns how many got tags.
+    /// </summary>
+    public static async Task<int> TagOldClipsAsync(string ffmpegPath, string outputFolder, Action<string>? log = null, CancellationToken ct = default)
+    {
+        var done = 0;
+        foreach (var clip in UCut.Library.ClipLibrary.Load(outputFolder).Where(c => !c.Metadata.TagsInVideo && File.Exists(c.VideoPath)))
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                await WriteAsync(ffmpegPath, clip.VideoPath, clip.Metadata, ct).ConfigureAwait(false);
+                clip.Save();
+                done++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log?.Invoke($"Titel/Hashtags für {Path.GetFileName(clip.VideoPath)} kommen beim nächsten Start ins Video ({ex.Message})");
+            }
+        }
+
+        return done;
     }
 }

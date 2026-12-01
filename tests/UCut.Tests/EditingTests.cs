@@ -206,6 +206,18 @@ public class EditingTests
             var info = await new UCut.Media.Ffmpeg("ffmpeg", "ffprobe").ProbeAsync(src);
             Assert.Equal(["Mix (alles)", "Mikro"], info.AudioTracks);
             Assert.Single(Directory.GetFiles(dir.FullName));
+            Assert.True(meta.TagsInVideo);
+
+            // older clips (made before tags existed) get them in one go
+            var game = Directory.CreateDirectory(Path.Combine(dir.FullName, "out", "GTA V"));
+            var old = Path.Combine(game.FullName, "alt.mp4");
+            File.Copy(src, old);
+            var oldMeta = new UCut.Metadata.ClipMetadata { Game = "GTA V", Video = old };
+            oldMeta.YouTube.Title = "Alter Clip mit Hook";
+            oldMeta.Save(Path.ChangeExtension(old, ".json"));
+            Assert.Equal(1, await UCut.Metadata.VideoTags.TagOldClipsAsync("ffmpeg", Path.Combine(dir.FullName, "out")));
+            Assert.Contains("Alter Clip mit Hook", (await UCut.Media.ProcessRunner.RunCheckedAsync("ffprobe", ["-v", "error", "-show_entries", "format_tags", "-of", "json", old])).StdOut, StringComparison.Ordinal);
+            Assert.Equal(0, await UCut.Metadata.VideoTags.TagOldClipsAsync("ffmpeg", Path.Combine(dir.FullName, "out")));
         }
         finally
         {

@@ -268,7 +268,6 @@ public sealed class ClipPipeline(
                 meta.SourceFile = previous.SourceFile.Length > 0 ? previous.SourceFile : meta.SourceFile;
             }
             var metaPath = Path.ChangeExtension(output, ".json");
-            meta.Save(metaPath);
             try
             {
                 // Title and hashtags also inside the video file (Windows "Eigenschaften", upload pages that read them).
@@ -278,6 +277,8 @@ public sealed class ClipPipeline(
             {
                 log($"  Titel/Hashtags konnten nicht ins Video geschrieben werden: {ex.Message}");
             }
+
+            meta.Save(metaPath);
 
             var fun = text.Funniness is { } f ? $", Lustigkeit {f}/10" : "";
             log($"  Fertig: {output} (Score {score.Total}/100{fun})");
