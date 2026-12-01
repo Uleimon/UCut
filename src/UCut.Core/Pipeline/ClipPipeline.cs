@@ -40,6 +40,9 @@ public sealed record ProcessOptions
 
     /// <summary>No transcript now (Instant Clip off): faster, the clip is marked so the subtitles can follow later.</summary>
     public bool SkipTranscript { get; init; }
+
+    /// <summary>No word captions burnt in ("Untertitel entfernen"); the words stay in the info file for the title.</summary>
+    public bool NoCaptions { get; init; }
 }
 
 /// <summary>One clip from start to finish: transcript, cut, captions, logo, score, texts, info file.</summary>
@@ -126,7 +129,7 @@ public sealed class ClipPipeline(
                 log($"  Layout: {note}");
             }
 
-            var withCaptions = settings.Captions.Enabled && clipTranscript.Words.Count > 0;
+            var withCaptions = settings.Captions.Enabled && clipTranscript.Words.Count > 0 && options is not { NoCaptions: true };
             var laughs = info.HasAudio ? await FindLaughsAsync(sourceFile, cut, clipTranscript, info.AudioTracks.Count, ct).ConfigureAwait(false) : LaughResult.None;
 
             // Text first: the title goes into the file name.
@@ -222,6 +225,7 @@ public sealed class ClipPipeline(
                 CutStart = cut.Start, CutEnd = cut.End,
                 Mode = reframe?.Mode.ToString() ?? "", Cam = reframe?.Cam,
                 Words = clipTranscript.Words.Select(w => new WordInfo { Text = w.Text, Start = Math.Round(w.Start, 3), End = Math.Round(w.End, 3) }).ToList(),
+                NoCaptions = options is { NoCaptions: true },
             };
             if (previous is not null)
             {

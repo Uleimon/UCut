@@ -351,6 +351,36 @@ internal sealed class LibraryViewModel : ObservableObject
                 Shell.ShowInExplorer(last);
             }
         }, _ => _marked.Count > 0);
+        RemoveSubtitlesCommand = new RelayCommand(_ =>
+        {
+            if (Selected is { } c && _main.Dialogs.Confirm("Untertitel entfernen", $"„{c.Title}“ ohne Untertitel neu machen?\nSchnitt, Aufbau und Texte bleiben. Mit „Untertitel nachholen“ kommen sie wieder."))
+            {
+                RemoveSubtitles([c]);
+            }
+        }, _ => Selected is not null && !_main.JobRunning);
+        RemoveSubtitlesMarkedCommand = new RelayCommand(_ =>
+        {
+            var cards = _marked.ToList();
+            if (cards.Count > 0 && _main.Dialogs.Confirm("Untertitel entfernen", $"{cards.Count} Clips ohne Untertitel neu machen?\nSchnitt, Aufbau und Texte bleiben."))
+            {
+                RemoveSubtitles(cards);
+            }
+        }, _ => _marked.Count > 0 && !_main.JobRunning);
+        SetGameMarkedCommand = new RelayCommand(_ => _ = ChangeGameAsync(_marked.ToList(), MoveToGame), _ => _marked.Count > 0 && MoveToGame.Trim().Length > 0 && !_main.JobRunning);
+        ChangeGameCommand = new RelayCommand(_ =>
+        {
+            if (Selected is not { } c)
+            {
+                return;
+            }
+
+            var known = string.Join(", ", _all.Select(x => x.Game).Where(g => g.Length > 0).Distinct().OrderBy(g => g).Take(12));
+            var game = _main.Dialogs.Ask("Spiel ändern", $"Zu welchem Spiel gehört „{c.Title}“?\n\nSchon da: {known}");
+            if (!string.IsNullOrWhiteSpace(game))
+            {
+                _ = ChangeGameAsync([c], game);
+            }
+        }, _ => Selected is not null && !_main.JobRunning);
         DeleteCommand = new RelayCommand(_ =>
         {
             if (Selected is { } c && _main.Dialogs.Confirm("Clip löschen", $"„{c.Title}“ wirklich löschen?\nVideo, Infodatei und Vorschaubild werden entfernt.", true))
@@ -369,6 +399,7 @@ internal sealed class LibraryViewModel : ObservableObject
         OnPropertyChanged(nameof(HasMarked));
         OnPropertyChanged(nameof(MarkedText));
         OnPropertyChanged(nameof(MarkedHasPendingSubtitles));
+        OnPropertyChanged(nameof(KnownGames));
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -376,6 +407,17 @@ internal sealed class LibraryViewModel : ObservableObject
     public string MarkedText => $"{_marked.Count} Clips ausgewählt";
     public bool MarkedHasPendingSubtitles => _marked.Any(c => c.SubtitlesPending);
     public RelayCommand DeleteMarkedCommand { get; }
+    public RelayCommand SetGameMarkedCommand { get; }
+    public RelayCommand RemoveSubtitlesCommand { get; }
+    public RelayCommand RemoveSubtitlesMarkedCommand { get; }
+    public RelayCommand ChangeGameCommand { get; }
+
+    private string _moveToGame = "";
+
+    /// <summary>Game typed or picked in the selection bar ("Spiel setzen").</summary>
+    public string MoveToGame { get => _moveToGame; set { if (Set(ref _moveToGame, value ?? "")) { CommandManager.InvalidateRequerySuggested(); } } }
+
+    public IEnumerable<string> KnownGames => _all.Select(c => c.Game).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g);
     public RelayCommand UnloadMarkedCommand { get; }
     public RelayCommand SubtitlesMarkedCommand { get; }
     public RelayCommand DownloadMarkedCommand { get; }
@@ -652,6 +694,68 @@ internal sealed class LibraryViewModel : ObservableObject
         {
             ApplyFilter();
         }
+    }
+
+    /// <summary>Makes the clips again without burnt-in subtitles.</summary>
+    private void RemoveSubtitles(List<ClipCard> cards)
+    {
+        SaveSelected();
+        var engine = _main.Engine;
+        var clips = cards.Select(c => c.Clip).ToList();
+        Selected = null; // the player lets go of the video, so it can be overwritten
+        _ = _main.RunJobAsync($"Untertitel entfernen ({clips.Count} Clip(s))", (progress, ct) => engine.RemoveSubtitlesAsync(clips, progress, ct), r =>
+        {
+            foreach (var c in cards)
+            {
+                _all.Remove(c);
+            }
+
+            Refresh();
+            if (cards.Count > 1)
+            {
+                _main.Dialogs.Info("Untertitel entfernen", $"{r.Done} Clip(s) sind jetzt ohne Untertitel" + (r.Failed > 0 ? $", {r.Failed} gingen nicht (siehe Protokoll)." : "."));
+            }
+        });
+    }
+
+    /// <summary>Moves clips into another game folder (the game was detected wrong).</summary>
+    private async Task ChangeGameAsync(List<ClipCard> cards, string game)
+    {
+        SaveSelected();
+        var engine = _main.Engine;
+        var folder = UCut.Games.GameDetector.ToFolderName(game, engine.Settings.Games);
+        if (Selected is { } sel && cards.Contains(sel))
+        {
+            Selected = null; // the player lets go of the file
+        }
+
+        var output = engine.Settings.OutputFolder;
+        var (failed, error) = await Task.Run(() =>
+        {
+            var errors = 0;
+            string? message = null;
+            foreach (var c in cards)
+            {
+                try
+                {
+                    ClipLibrary.ChangeGame(c.Clip, output, folder);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    errors++;
+                    message = ex.Message;
+                }
+            }
+
+            return (errors, message);
+        });
+        _main.Log.Write($"{cards.Count - failed} Clip(s) zu „{folder}“ verschoben" + (failed > 0 ? $", {failed} gingen nicht: {error}" : "."));
+        foreach (var c in cards)
+        {
+            _all.Remove(c);
+        }
+
+        Refresh(rebind: true);
     }
 
     /// <summary>Several clips: cards go at once, files are deleted in the background.</summary>

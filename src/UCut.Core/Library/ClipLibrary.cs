@@ -145,6 +145,24 @@ public static class ClipLibrary
         MoveFiles(clip, Path.Combine(outputFolder, game));
     }
 
+    /// <summary>Puts a clip into another game folder and writes the game into its info file (set by hand).</summary>
+    public static void ChangeGame(LibraryClip clip, string outputFolder, string gameFolder)
+    {
+        clip.Metadata.Game = gameFolder;
+        clip.Metadata.GameSource = "von Hand";
+        clip.Metadata.Save(clip.MetadataPath);
+        var target = Path.Combine(outputFolder, gameFolder);
+        if (!string.Equals(Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar),
+                           Path.GetDirectoryName(Path.GetFullPath(clip.VideoPath)), StringComparison.OrdinalIgnoreCase))
+        {
+            MoveFiles(clip, target);
+        }
+        else
+        {
+            Cache.TryRemove(Path.GetFullPath(clip.MetadataPath), out _);
+        }
+    }
+
     private static void MoveFiles(LibraryClip clip, string targetFolder)
     {
         Directory.CreateDirectory(targetFolder);

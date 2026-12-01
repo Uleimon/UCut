@@ -155,6 +155,9 @@ public sealed class EditInfo
 
     /// <summary>Words in clip time (seconds after the cut).</summary>
     public List<WordInfo> Words { get; set; } = [];
+
+    /// <summary>Subtitles were removed by hand: Recreate keeps them off.</summary>
+    public bool NoCaptions { get; set; }
 }
 
 public sealed class WordInfo

@@ -97,6 +97,9 @@ public class ReframeAndImportTests
             Assert.Equal("GTA V", (await ClipImport.ChooseGameAsync(file, "Grand Theft Auto V", settings, detector, now)).FolderName);
             Assert.Equal("Minecraft", (await ClipImport.ChooseGameAsync(file, null, settings, detector, now.AddMinutes(5))).FolderName);
             Assert.Equal("Unsortiert", (await ClipImport.ChooseGameAsync(file, null, settings, detector, now.AddDays(3))).FolderName);
+            // caught up later: the game of the clips recorded around then
+            Assert.Equal("GTA V", (await ClipImport.ChooseGameAsync(file, null, settings, detector, now.AddDays(3),
+                _ => new GameResult("GTA V", "GTA V", "wie der Clip davor/danach"))).FolderName);
         }
         finally
         {

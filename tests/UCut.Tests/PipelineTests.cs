@@ -229,6 +229,21 @@ public class InstantClipTests
             // the stock hook made without words gives way to a title from what was said
             Assert.True(TemplateClipWriter.IsPlaceholderTitle(title, clip.Metadata.Game));
             Assert.Equal("Wer hat Kredit? #shorts", after.Metadata.YouTube.Title);
+
+            // "Untertitel entfernen": no new transcript, words stay for the title, Recreate keeps them off
+            var removed = await engine.RemoveSubtitlesAsync([after], null, TestContext.Current.CancellationToken);
+            Assert.Equal(1, removed.Done);
+            Assert.Equal(1, transcriber.Calls);
+            var plain = Assert.Single(UCut.Library.ClipLibrary.Load(settings.OutputFolder));
+            Assert.True(plain.Metadata.Edit!.NoCaptions);
+            Assert.Equal(3, plain.Metadata.Edit.Words.Count);
+            Assert.True(UCut.App.UCutEngine.SameAsBefore(plain.Metadata).NoCaptions);
+
+            // a game set by hand moves the clip into that folder
+            UCut.Library.ClipLibrary.ChangeGame(plain, settings.OutputFolder, "Minecraft");
+            var moved = Assert.Single(UCut.Library.ClipLibrary.Load(settings.OutputFolder));
+            Assert.Equal("Minecraft", moved.Metadata.Game);
+            Assert.Equal("Minecraft", Path.GetFileName(Path.GetDirectoryName(moved.VideoPath)));
         }
         finally
         {

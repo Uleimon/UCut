@@ -79,7 +79,8 @@ public static class ClipImport
     /// --game wins. A fresh clip gets the game that is running right now.
     /// An older clip would get the wrong game that way, so it goes to the "unsorted" folder.
     /// </summary>
-    public static async Task<GameResult> ChooseGameAsync(string file, string? gameOverride, GameSettings settings, GameDetector detector, DateTime now)
+    public static async Task<GameResult> ChooseGameAsync(string file, string? gameOverride, GameSettings settings, GameDetector detector, DateTime now,
+                                                         Func<DateTime, GameResult?>? neighbours = null)
     {
         if (!string.IsNullOrWhiteSpace(gameOverride))
         {
@@ -89,6 +90,12 @@ public static class ClipImport
         if (now - File.GetLastWriteTime(file) <= FreshClipAge)
         {
             return await detector.DetectAsync().ConfigureAwait(false);
+        }
+
+        // Caught up later (UCut was closed): the game of the clips recorded around the same time.
+        if (neighbours?.Invoke(File.GetLastWriteTime(file)) is { } near)
+        {
+            return near;
         }
 
         return new GameResult(settings.UnknownFolder, null, "älterer Clip, Spiel unbekannt (--game setzt es)");

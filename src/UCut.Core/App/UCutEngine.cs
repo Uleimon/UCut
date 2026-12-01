@@ -144,7 +144,7 @@ public sealed class UCutEngine : IDisposable
             progress?.Report(new BatchProgress(done + failed, files.Count, Path.GetFileName(file)));
             try
             {
-                var game = await ClipImport.ChooseGameAsync(file, gameOverride, Settings.Games, Games, DateTime.Now).ConfigureAwait(false);
+                var game = await ClipImport.ChooseGameAsync(file, gameOverride, Settings.Games, Games, DateTime.Now, GameAround).ConfigureAwait(false);
                 // Not inside ?.Invoke(...): without a listener the clip would not be made at all.
                 var finished = await Pipeline.ProcessAsync(file, game, null, Instant(Settings.Whisper.InstantImport), ct).ConfigureAwait(false);
                 ClipFinished?.Invoke(finished);
@@ -192,6 +192,35 @@ public sealed class UCutEngine : IDisposable
     /// <summary>How long a fresh MKV waits for OBS to put the remuxed MP4 next to it.</summary>
     public TimeSpan RemuxWait { get; set; } = TimeSpan.FromSeconds(20);
 
+    /// <summary>How far apart two recordings may be to count as the same game session.</summary>
+    internal static readonly TimeSpan SameSession = TimeSpan.FromHours(2);
+
+    /// <summary>
+    /// The game of the finished clip recorded closest to this time (within two hours), for clips caught up later
+    /// when the game is no longer running. Null when there is none.
+    /// </summary>
+    public GameResult? GameAround(DateTime recorded)
+    {
+        try
+        {
+            var unknown = Settings.Games.UnknownFolder;
+            var best = UCut.Library.ClipLibrary.Load(Settings.OutputFolder)
+                .Where(c => c.Metadata.Game.Length > 0 && !c.Metadata.Game.Equals(unknown, StringComparison.OrdinalIgnoreCase)
+                            && c.Metadata.Origin is null && File.Exists(c.Metadata.SourceFile))
+                .Select(c => (Clip: c, Gap: (File.GetLastWriteTime(c.Metadata.SourceFile) - recorded).Duration()))
+                .Where(x => x.Gap <= SameSession)
+                .OrderBy(x => x.Gap)
+                .FirstOrDefault();
+            return best.Clip is null
+                ? null
+                : new GameResult(best.Clip.Metadata.Game, best.Clip.Metadata.Game, $"wie der Clip davor/danach ({best.Gap.TotalMinutes:0} min Abstand)");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Watches the Aitum folder until cancelled. The game is detected the moment a clip appears.</summary>
     public async Task WatchAsync(CancellationToken ct)
     {
@@ -225,7 +254,7 @@ public sealed class UCutEngine : IDisposable
                         continue;
                     }
 
-                    var game = await ClipImport.ChooseGameAsync(file, null, Settings.Games, Games, DateTime.Now).ConfigureAwait(false);
+                    var game = await ClipImport.ChooseGameAsync(file, null, Settings.Games, Games, DateTime.Now, GameAround).ConfigureAwait(false);
                     var finished = await Pipeline.ProcessAsync(file, game, null, Instant(Settings.Whisper.InstantWatch), ct).ConfigureAwait(false);
                     ClipFinished?.Invoke(finished);
                 }
@@ -392,13 +421,46 @@ public sealed class UCutEngine : IDisposable
             progress?.Report(new BatchProgress(i, clips.Count, clip.Title));
             try
             {
-                await RedoAsync(clip, SameAsBefore(clip.Metadata) with { Words = null }, ct).ConfigureAwait(false);
+                await RedoAsync(clip, SameAsBefore(clip.Metadata) with { Words = null, NoCaptions = false }, ct).ConfigureAwait(false);
                 done++;
             }
             catch (Exception ex) when (IsClipError(ex, ct))
             {
                 failed++;
                 Log.Write($"\"{clip.Title}\": Untertitel gingen nicht: {ex.Message}");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+        }
+
+        return Finish(done, failed, clips.Count, ct, progress);
+    }
+
+    /// <summary>Makes the clips again without burnt-in subtitles (cut, layout, texts stay). "Untertitel nachholen" brings them back.</summary>
+    public async Task<BatchResult> RemoveSubtitlesAsync(IReadOnlyList<UCut.Library.LibraryClip> clips, IProgress<BatchProgress>? progress = null, CancellationToken ct = default)
+    {
+        var done = 0;
+        var failed = 0;
+        for (var i = 0; i < clips.Count; i++)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                break;
+            }
+
+            var clip = clips[i];
+            progress?.Report(new BatchProgress(i, clips.Count, clip.Title));
+            try
+            {
+                await RedoAsync(clip, SameAsBefore(clip.Metadata) with { NoCaptions = true }, ct).ConfigureAwait(false);
+                done++;
+            }
+            catch (Exception ex) when (IsClipError(ex, ct))
+            {
+                failed++;
+                Log.Write($"\"{clip.Title}\": Untertitel entfernen ging nicht: {ex.Message}");
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -424,6 +486,7 @@ public sealed class UCutEngine : IDisposable
             Mode = mode,
             Cam = mode == UCut.Editing.ReframeMode.Split ? edit.Cam : null,
             Words = edit.Words.Count > 0 ? edit.Words.Select(w => new Word(w.Text, w.Start, w.End)).ToList() : null,
+            NoCaptions = edit.NoCaptions,
         };
     }
 

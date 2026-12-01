@@ -118,8 +118,16 @@
                             <Button Command="{Binding SubtitlesMarkedCommand}" Margin="0,0,8,0" Visibility="{Binding MarkedHasPendingSubtitles, Converter={StaticResource BoolToVis}}">
                                 <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8D2;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Untertitel nachholen"/></StackPanel>
                             </Button>
+                            <Button Command="{Binding RemoveSubtitlesMarkedCommand}" Margin="0,0,8,0" ToolTip="Clips ohne eingebrannte Untertitel neu machen">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xED1F;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Untertitel entfernen"/></StackPanel>
+                            </Button>
                             <Button Command="{Binding DeleteMarkedCommand}" Margin="0,0,8,0">
                                 <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Löschen"/></StackPanel>
+                            </Button>
+                            <ComboBox IsEditable="True" Width="170" Margin="8,0,6,0" ItemsSource="{Binding KnownGames}" Text="{Binding MoveToGame, UpdateSourceTrigger=PropertyChanged}"
+                                      ToolTip="Spiel wählen oder eintippen, z. B. GTA V"/>
+                            <Button Command="{Binding SetGameMarkedCommand}" Margin="0,0,8,0" ToolTip="Die ausgewählten Clips kommen in den Ordner von diesem Spiel">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7FC;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Spiel setzen"/></StackPanel>
                             </Button>
                             <Button Content="Auswahl aufheben" Click="ClearMarked"/>
                         </StackPanel>
@@ -250,6 +258,10 @@
                                 <TextBlock Text="Untertitel jetzt erstellen"/>
                             </StackPanel>
                         </Button>
+                        <Button Command="{Binding RemoveSubtitlesCommand}" Margin="0,0,8,8" ToolTip="Clip ohne eingebrannte Untertitel neu machen (Schnitt und Texte bleiben)"
+                                Visibility="{Binding Selected.SubtitlesPending, Converter={StaticResource InvBoolToVis}, FallbackValue=Collapsed}">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xED1F;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Untertitel entfernen"/></StackPanel>
+                        </Button>
                         <Button Command="{Binding RedoCommand}" Margin="0,0,8,8" ToolTip="Cam von Hand setzen, ohne Cam machen oder Untertitel korrigieren">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE72C;" Style="{StaticResource Icon}" Margin="0,0,8,0"/>
@@ -264,6 +276,7 @@
                                 <TextBlock Text="Download"/>
                             </StackPanel>
                         </Button>
+                        <Button Style="{StaticResource IconButton}" Content="&#xE7FC;" ToolTip="Spiel ändern (falsch erkannt?)" Command="{Binding ChangeGameCommand}" Margin="0,0,8,8"/>
                         <Button Style="{StaticResource IconButton}" Content="&#xE8BB;" ToolTip="Entladen: aus UCut rausnehmen, ohne zu löschen (kommt in den Ordner _Entladen)" Command="{Binding UnloadCommand}" Margin="0,0,8,8"/>
                         <Button Style="{StaticResource IconButton}" Content="&#xE74D;" ToolTip="Clip löschen" Command="{Binding DeleteCommand}" Margin="0,0,8,8"/>
                     </WrapPanel>
