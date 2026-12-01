@@ -47,7 +47,7 @@ jobs:
           $video = Join-Path $env:RUNNER_TEMP "selftest.mp4"
           ffmpeg -v error -y -f lavfi -i testsrc2=size=1280x720:rate=30:duration=4 -f lavfi -i sine=frequency=440:duration=4 -f lavfi -i sine=frequency=880:duration=4 -map 0 -map 1 -map 2 -c:v libx264 -pix_fmt yuv420p -c:a aac $video
           $env:UCUT_SELFTEST_VIDEO = $video
-          $p = Start-Process -FilePath "src\UCut.Desktop\bin\Release\net10.0-windows\UCut.exe" -ArgumentList "--ui-selftest" -PassThru -RedirectStandardOutput TestResults\ui-selftest.txt -RedirectStandardError TestResults\ui-selftest-err.txt
+          $p = Start-Process -FilePath "src\UCut.Desktop\bin\Release\net10.0-windows\UClip.exe" -ArgumentList "--ui-selftest" -PassThru -RedirectStandardOutput TestResults\ui-selftest.txt -RedirectStandardError TestResults\ui-selftest-err.txt
           $done = $p.WaitForExit(120000)
           if (-not $done) { Stop-Process -Id $p.Id; Start-Sleep -Seconds 1 }
           Get-Content TestResults\ui-selftest.txt
@@ -59,7 +59,7 @@ jobs:
           if (-not (Select-String -Path TestResults\ui-selftest.txt -Pattern 'twitch preview ok' -Quiet)) { Write-Error "Twitch-Vorschau wurde nicht getestet"; exit 1 }
           if (-not (Select-String -Path TestResults\ui-selftest.txt -Pattern 'library ok' -Quiet)) { Write-Error "Galerie wurde nicht getestet"; exit 1 }
           if (-not (Select-String -Path TestResults\ui-selftest.txt -Pattern 'redo ok' -Quiet)) { Write-Error "Neu machen wurde nicht getestet"; exit 1 }
-      - name: Untertitel laufen in eigenem Prozess (UCut.exe --whisper-worker)
+      - name: Untertitel laufen in eigenem Prozess (UClip.exe --whisper-worker)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
@@ -69,7 +69,7 @@ jobs:
           ffmpeg -v error -y -f lavfi -i sine=frequency=300:duration=3 -ar 16000 -ac 1 -c:a pcm_s16le $wav
           @{ Wav = $wav; Model = "tiny"; ModelFolder = (Join-Path $dir "models"); Language = "de"; Dtw = $true } | ConvertTo-Json | Set-Content (Join-Path $dir "req.json")
           $res = Join-Path $dir "res.json"
-          $p = Start-Process -FilePath "src\UCut.Desktop\bin\Release\net10.0-windows\UCut.exe" -ArgumentList "--whisper-worker", (Join-Path $dir "req.json"), $res -PassThru
+          $p = Start-Process -FilePath "src\UCut.Desktop\bin\Release\net10.0-windows\UClip.exe" -ArgumentList "--whisper-worker", (Join-Path $dir "req.json"), $res -PassThru
           $done = $p.WaitForExit(600000)
           if (-not $done) { Stop-Process -Id $p.Id; Write-Error "Worker hängt"; exit 1 }
           if ($p.ExitCode -ne 0) { Write-Error "Worker fehlgeschlagen (Code $($p.ExitCode))"; exit 1 }
