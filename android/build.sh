@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds publish/UCut-Tablet-<version>.apk without Gradle or the Google SDK download:
+# Builds publish/UClip-Tablet-<version>.apk without Gradle or the Google SDK download:
 #   apt install android-sdk-platform-23 aapt dalvik-exchange zipalign apksigner openjdk
 # The APK is signed with android/ucut.keystore (made on the first build; keep it, updates need the same key).
 # UCUT_KEYSTORE can point to another keystore.
@@ -30,7 +30,7 @@ if [ ! -f "$KEYSTORE" ]; then
           -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=UCut, O=Uleimon" > /dev/null 2>&1
 fi
 apksigner sign --ks "$KEYSTORE" --ks-pass pass:ucut-tablet --key-pass pass:ucut-tablet --ks-key-alias ucut \
-               --out "$OUT/UCut-Tablet-$VERSION.apk" "$BUILD/aligned.apk"
-apksigner verify "$OUT/UCut-Tablet-$VERSION.apk"
+               --out "$OUT/UClip-Tablet-$VERSION.apk" "$BUILD/aligned.apk"
+apksigner verify "$OUT/UClip-Tablet-$VERSION.apk"
 rm -rf "$BUILD"
-ls -la "$OUT/UCut-Tablet-$VERSION.apk"
+ls -la "$OUT/UClip-Tablet-$VERSION.apk"
