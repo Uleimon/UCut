@@ -4,7 +4,7 @@
         xmlns:vm="clr-namespace:UCut.Desktop.ViewModels"
         xmlns:v="clr-namespace:UCut.Desktop.Views"
         xmlns:local="clr-namespace:UCut.Desktop"
-        Title="UCut" Width="1360" Height="840" MinWidth="1000" MinHeight="640"
+        Title="UClip" Width="1360" Height="840" MinWidth="1000" MinHeight="640"
         Background="{StaticResource WindowBrush}" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
         Foreground="{StaticResource TextBrush}" Icon="Assets/ucut-256.png"
         AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver" DragLeave="OnDragLeave">
@@ -56,6 +56,29 @@
                                         <Setter TargetName="Ic" Property="Foreground" Value="{StaticResource OkBrush}"/>
                                         <Setter TargetName="Tx" Property="Foreground" Value="{StaticResource OkBrush}"/>
                                         <Setter TargetName="Tx" Property="Text" Value="Logo an"/>
+                                    </Trigger>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </ToggleButton.Template>
+                    </ToggleButton>
+                    <ToggleButton ToolTip="Hintergrundmusik unter neue Clips legen (Lieder im Musik-Ordner, siehe Einstellungen)" Cursor="Hand"
+                                  IsChecked="{Binding MusicOn}" Margin="0,0,0,4">
+                        <ToggleButton.Template>
+                            <ControlTemplate TargetType="ToggleButton">
+                                <Border x:Name="Bd" CornerRadius="10" Padding="0,10" Background="Transparent">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock x:Name="Ic" Text="&#xE8D6;" FontFamily="{StaticResource Icons}" FontSize="20" HorizontalAlignment="Center" Foreground="{StaticResource SubtleTextBrush}"/>
+                                        <TextBlock x:Name="Tx" Text="Musik aus" FontSize="11" Margin="0,4,0,0" HorizontalAlignment="Center" Foreground="{StaticResource SubtleTextBrush}"/>
+                                    </StackPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Ic" Property="Foreground" Value="{StaticResource OkBrush}"/>
+                                        <Setter TargetName="Tx" Property="Foreground" Value="{StaticResource OkBrush}"/>
+                                        <Setter TargetName="Tx" Property="Text" Value="Musik an"/>
                                     </Trigger>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverBrush}"/>
@@ -132,7 +155,7 @@
                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                     <TextBlock Text="&#xE898;" FontFamily="{StaticResource Icons}" FontSize="64" HorizontalAlignment="Center" Foreground="{StaticResource AccentBrush}"/>
                     <TextBlock Text="Clips hier loslassen" FontSize="26" FontWeight="Bold" Margin="0,12,0,0" HorizontalAlignment="Center"/>
-                    <TextBlock Style="{StaticResource Subtle}" FontSize="14" Text="UCut schneidet sie, setzt Untertitel und Logo und legt sie in deine Bibliothek" HorizontalAlignment="Center"/>
+                    <TextBlock Style="{StaticResource Subtle}" FontSize="14" Text="UClip schneidet sie, setzt Untertitel und Logo und legt sie in deine Bibliothek" HorizontalAlignment="Center"/>
                 </StackPanel>
             </Border>
         </Border>

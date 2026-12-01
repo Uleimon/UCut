@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "PC nicht erreichbar: du arbeitest mit den Clips auf dem Tablet.", Toast.LENGTH_LONG).show();
             web.loadUrl(OFFLINE);
         } else {
-            showSetup("Der PC ist gerade nicht erreichbar. Läuft UCut am PC, ist die Tablet-App dort erlaubt und ist das Tablet im selben WLAN?");
+            showSetup("Der PC ist gerade nicht erreichbar. Läuft UClip am PC, ist die Tablet-App dort erlaubt und ist das Tablet im selben WLAN?");
         }
     }
 

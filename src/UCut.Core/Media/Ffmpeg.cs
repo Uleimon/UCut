@@ -78,6 +78,36 @@ public sealed partial class Ffmpeg(string ffmpegPath, string ffprobePath)
         string.Concat(Enumerable.Range(0, audioTracks).Select(i => $"[0:a:{i}]")) +
         $"amix=inputs={audioTracks}:duration=longest:normalize=0{output}";
 
+    /// <summary>
+    /// A few small JPEG stills spread over the cut (so the title writer can see what happens).
+    /// Returns the files that were written; an error just means fewer pictures.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ExtractFramesAsync(string video, double start, double duration, int count, string folder, int width = 512, CancellationToken ct = default)
+    {
+        var files = new List<string>();
+        for (var i = 0; i < count; i++)
+        {
+            var t = start + duration * (i + 0.5) / count;
+            var file = Path.Combine(folder, $"frame{i}.jpg");
+            try
+            {
+                await ProcessRunner.RunCheckedAsync(FfmpegPath,
+                    ["-v", "error", "-y", "-ss", t.ToString("0.###", CultureInfo.InvariantCulture), "-i", video, "-frames:v", "1",
+                     "-vf", $"scale={width}:-2", "-q:v", "5", file], ct: ct).ConfigureAwait(false);
+                if (File.Exists(file))
+                {
+                    files.Add(file);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // no picture at this point, keep going
+            }
+        }
+
+        return files;
+    }
+
     public async Task<LoudnessProfile> MeasureLoudnessAsync(string file, CancellationToken ct = default)
     {
         var r = await ProcessRunner.RunCheckedAsync(FfmpegPath,

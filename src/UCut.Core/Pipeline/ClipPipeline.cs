@@ -144,17 +144,24 @@ public sealed class ClipPipeline(
                 }
             }
 
-            var context = new ClipContext(
-                clipTranscript.Text, game.FolderName, cut.Duration,
-                settings.Games.Hashtags.TryGetValue(game.FolderName, out var gameTags) ? gameTags : [],
-                settings.Games.CommonHashtags, settings.Writer.ChannelName, trends, laughs.Count,
-                TemplateClipWriter.StableSeed(Path.GetFileName(sourceFile)));
-            // Texts made without words ("GTA V Clip", a stock hook) get written anew once the words are there.
-            // Old "GTA V Clip" titles also get a hook, even when nobody talks.
+            // Placeholder logic needs to know first whether a text gets written; pictures only then (and only for Claude).
             var placeholder = previous is not null && previous.Transcript.Trim().Length == 0
                               && TemplateClipWriter.IsPlaceholderTitle(previous.YouTube.Title, previous.Game)
                               && (clipTranscript.Words.Count > 0
                                   || previous.YouTube.Title.StartsWith($"{previous.Game} Clip", StringComparison.OrdinalIgnoreCase));
+            IReadOnlyList<string> frames = [];
+            if ((previous is null || placeholder) && writer is ClaudeClipWriter)
+            {
+                frames = await ffmpeg.ExtractFramesAsync(sourceFile, cut.Start, cut.Duration, 4, work.FullName, ct: ct).ConfigureAwait(false);
+            }
+
+            var context = new ClipContext(
+                clipTranscript.Text, game.FolderName, cut.Duration,
+                settings.Games.Hashtags.TryGetValue(game.FolderName, out var gameTags) ? gameTags : [],
+                settings.Games.CommonHashtags, settings.Writer.ChannelName, trends, laughs.Count,
+                TemplateClipWriter.StableSeed(Path.GetFileName(sourceFile)), frames);
+            // Texts made without words ("GTA V Clip", a stock hook) get written anew once the words are there.
+            // Old "GTA V Clip" titles also get a hook, even when nobody talks.
             if (placeholder)
             {
                 log("  Titel war nur ein Platzhalter, jetzt gibt es Text: Titel und Hashtags werden neu geschrieben");
@@ -191,7 +198,25 @@ public sealed class ClipPipeline(
                 }
             }
 
-            var job = new RenderJob(Path.GetFullPath(sourceFile), tmpOut, cut, outWidth, outHeight, assName, logoPath, settings.Logo, layout.LogoCenterY, reframe, layout.UseCover, info.AudioTracks.Count);
+            // Background music: the song the clip had before, otherwise one from the music folder.
+            string? music = null;
+            if (settings.Audio.MusicEnabled)
+            {
+                music = previous?.Edit?.Music is { Length: > 0 } before && File.Exists(before)
+                    ? before
+                    : BackgroundMusic.Pick(settings.Audio.ResolvedMusicFolder, game.FolderName, TemplateClipWriter.StableSeed(Path.GetFileName(sourceFile)));
+                log(music is null
+                    ? $"  Musik: an, aber keine Lieder in {settings.Audio.ResolvedMusicFolder} (mp3, wav, m4a ...)"
+                    : $"  Musik: {Path.GetFileName(music)} ({settings.Audio.MusicBelowDb:0} dB leiser als Stimme/Spiel)");
+            }
+
+            var audioPlan = new AudioPlan(music, settings.Audio.MusicBelowDb, settings.Audio.Ducking, settings.Audio.KeepSeparateTracks, info.AudioTracks);
+            if (audioPlan.SeparateTracks && (info.AudioTracks.Count > 1 || (music is not null && info.HasAudio)))
+            {
+                log($"  Tonspuren: 1 = Mix (alles), dann {string.Join(", ", info.AudioTracks)}{(music is null ? "" : ", Musik")} einzeln (für Premiere)");
+            }
+
+            var job = new RenderJob(Path.GetFullPath(sourceFile), tmpOut, cut, outWidth, outHeight, assName, logoPath, settings.Logo, layout.LogoCenterY, reframe, layout.UseCover, info.AudioTracks.Count, audioPlan);
             log("  Video wird gerendert ...");
             await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath, RenderCommand.Build(job), work.FullName, ct).ConfigureAwait(false);
             FileRetry.Move(tmpOut, output);
@@ -226,6 +251,7 @@ public sealed class ClipPipeline(
                 Mode = reframe?.Mode.ToString() ?? "", Cam = reframe?.Cam,
                 Words = clipTranscript.Words.Select(w => new WordInfo { Text = w.Text, Start = Math.Round(w.Start, 3), End = Math.Round(w.End, 3) }).ToList(),
                 NoCaptions = options is { NoCaptions: true },
+                Music = music,
             };
             if (previous is not null)
             {

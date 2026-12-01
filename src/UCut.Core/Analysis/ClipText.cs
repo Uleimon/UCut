@@ -14,7 +14,7 @@ public sealed record ClipText(
 /// <param name="TrendHashtags">Hashtags popular right now for the game (may be empty).</param>
 /// <param name="Laughs">Laughs found in the sound or the transcript.</param>
 public sealed record ClipContext(string Transcript, string Game, double DurationSeconds, IReadOnlyList<string> GameHashtags, IReadOnlyList<string> CommonHashtags, string ChannelName,
-    IReadOnlyList<string>? TrendHashtags = null, int Laughs = 0, int Seed = 0);
+    IReadOnlyList<string>? TrendHashtags = null, int Laughs = 0, int Seed = 0, IReadOnlyList<string>? Frames = null);
 
 public interface IClipWriter
 {

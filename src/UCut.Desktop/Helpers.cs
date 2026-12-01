@@ -50,7 +50,7 @@ internal static partial class Shell
     {
         try
         {
-            Process.Start(new ProcessStartInfo("shutdown", $"/s /t {seconds} /c \"UCut ist fertig. Der PC geht gleich aus. Abbrechen mit: shutdown /a\"")
+            Process.Start(new ProcessStartInfo("shutdown", $"/s /t {seconds} /c \"UClip ist fertig. Der PC geht gleich aus. Abbrechen mit: shutdown /a\"")
             { UseShellExecute = false, CreateNoWindow = true })?.Dispose();
         }
         catch (System.ComponentModel.Win32Exception)

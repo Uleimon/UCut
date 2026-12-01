@@ -97,10 +97,10 @@ internal sealed class RedoViewModel : ObservableObject
     public string CamHint => Mode switch
     {
         "Split" when Cam is null => "Zieh mit der Maus ein Rechteck um deine Cam.",
-        "Split" => "Cam gesetzt. Neu aufziehen, um sie zu ändern. UCut merkt sich die Stelle für künftige Clips.",
+        "Split" => "Cam gesetzt. Neu aufziehen, um sie zu ändern. UClip merkt sich die Stelle für künftige Clips.",
         "Crop" => "Ohne Cam: das Spiel füllt den ganzen Bildschirm, das Logo kommt nach oben.",
         "Blur" => "Ganzes Bild in der Mitte, oben und unten unscharfer Rand.",
-        _ => "Automatisch: UCut sucht die Cam selbst.",
+        _ => "Automatisch: UClip sucht die Cam selbst.",
     };
 
     public string WordsHint
@@ -114,17 +114,17 @@ internal sealed class RedoViewModel : ObservableObject
 
             if (_clip.Metadata.SubtitlesPending)
             {
-                return "Dieser Clip ist ohne Untertitel gemacht (Instant Clip aus). Klick unten auf „Create“: UCut erkennt dabei die Wörter. "
+                return "Dieser Clip ist ohne Untertitel gemacht (Instant Clip aus). Klick unten auf „Create“: UClip erkennt dabei die Wörter. "
                      + "Danach öffnest du „Create“ nochmal und kannst sie hier bearbeiten.";
             }
 
             if (_clip.Metadata.Edit is not null)
             {
-                return "UCut hat in diesem Clip keine Sprache erkannt, deshalb gibt es nichts zu bearbeiten. "
-                     + "Wenn doch jemand redet: unten auf „Create“ klicken, dann hört UCut noch einmal hin (alle Tonspuren).";
+                return "UClip hat in diesem Clip keine Sprache erkannt, deshalb gibt es nichts zu bearbeiten. "
+                     + "Wenn doch jemand redet: unten auf „Create“ klicken, dann hört UClip noch einmal hin (alle Tonspuren).";
             }
 
-            return "Dieser Clip ist mit einer älteren UCut-Version gemacht, da fehlen die Wortzeiten. Klick unten auf „Create“. "
+            return "Dieser Clip ist mit einer älteren UClip-Version gemacht, da fehlen die Wortzeiten. Klick unten auf „Create“. "
                  + "Danach öffnest du „Create“ nochmal und kannst die Wörter hier bearbeiten.";
         }
     }

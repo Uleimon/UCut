@@ -22,7 +22,7 @@ internal sealed class FullscreenPlayer : Window
     private FullscreenPlayer(Uri source, TimeSpan start)
     {
         _start = start;
-        Title = "UCut";
+        Title = "UClip";
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         WindowState = WindowState.Maximized;

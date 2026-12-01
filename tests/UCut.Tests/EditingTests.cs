@@ -137,6 +137,51 @@ public class EditingTests
     }
 
     [Fact]
+    public async Task Musik_und_einzelne_Tonspuren_fuer_Premiere()
+    {
+        var dir = Directory.CreateTempSubdirectory("ucut-music-");
+        try
+        {
+            var src = Path.Combine(dir.FullName, "in.mp4");
+            await UCut.Media.ProcessRunner.RunCheckedAsync("ffmpeg", [
+                "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=180x320:d=4", "-f", "lavfi", "-i", "sine=frequency=440:duration=4",
+                "-f", "lavfi", "-i", "sine=frequency=660:duration=4", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+                "-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:a", "-t", "4", "-c:v", "libx264", "-c:a", "aac",
+                "-metadata:s:a:0", "handler_name=Spiel", "-metadata:s:a:1", "handler_name=Mikro", "-metadata:s:a:2", "handler_name=Discord", src]);
+            var musicDir = Directory.CreateDirectory(Path.Combine(dir.FullName, "Musik", "GTA V"));
+            var song = Path.Combine(musicDir.FullName, "song.mp3");
+            await UCut.Media.ProcessRunner.RunCheckedAsync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=220:duration=1.5", song]);
+            Assert.Equal(song, BackgroundMusic.Pick(Path.Combine(dir.FullName, "Musik"), "GTA V", 7));
+            Assert.Null(BackgroundMusic.Pick(Path.Combine(dir.FullName, "Musik"), "Minecraft", 7));
+
+            var ff = new UCut.Media.Ffmpeg("ffmpeg", "ffprobe");
+            var info = await ff.ProbeAsync(src);
+            var outFile = Path.Combine(dir.FullName, "out.mp4");
+            var job = new RenderJob(src, outFile, new CutPlan(0.5, 3.5, null), 180, 320, null, null, new LogoSettings(), null,
+                AudioTracks: info.AudioTracks.Count, Audio: new AudioPlan(song, 18, true, true, info.AudioTracks));
+            await UCut.Media.ProcessRunner.RunCheckedAsync("ffmpeg", RenderCommand.Build(job), dir.FullName);
+
+            var outInfo = await ff.ProbeAsync(outFile);
+            Assert.Equal(["Mix (alles)", "Spiel", "Mikro", "Discord", "Musik"], outInfo.AudioTracks);
+            Assert.InRange(outInfo.DurationSeconds, 2.8, 3.3);
+            var pcm = await ff.ReadPcmAsync(outFile, 0.2, 2, 8000);
+            Assert.True(pcm.Max(v => Math.Abs((int)v)) > 1000, "Mix ist stumm");
+
+            // without separate tracks: only the mix
+            var single = Path.Combine(dir.FullName, "single.mp4");
+            await UCut.Media.ProcessRunner.RunCheckedAsync("ffmpeg", RenderCommand.Build(job with { Output = single, Audio = job.Audio! with { SeparateTracks = false } }), dir.FullName);
+            Assert.Single((await ff.ProbeAsync(single)).AudioTracks);
+
+            var frames = await ff.ExtractFramesAsync(src, 0.5, 3, 4, dir.FullName);
+            Assert.Equal(4, frames.Count);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Automatische_Logo_Hoehe_ersetzt_die_feste()
     {
         var job = new RenderJob("in.mp4", "out.mp4", new CutPlan(0, 5, null), 1000, 2000, null, "logo.png",

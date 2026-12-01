@@ -261,6 +261,7 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Engine));
         OnPropertyChanged(nameof(WatchFolder));
         OnPropertyChanged(nameof(LogoOn));
+        OnPropertyChanged(nameof(MusicOn));
         Library.Refresh();
         _ = CheckToolsAsync();
         _ = ApplyTabletAsync();
@@ -321,6 +322,33 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Uleimon logo under the cam on or off (sidebar switch). Off when Aitum Vertical already puts it in.</summary>
+    public bool MusicOn
+    {
+        get => Engine.Settings.Audio.MusicEnabled;
+        set
+        {
+            if (value == Engine.Settings.Audio.MusicEnabled)
+            {
+                return;
+            }
+
+            Engine.Settings.Audio.MusicEnabled = value;
+            OnPropertyChanged();
+            Log.Write(value ? $"Hintergrundmusik: an (Lieder aus {Engine.Settings.Audio.ResolvedMusicFolder})" : "Hintergrundmusik: aus");
+            try
+            {
+                var s = SettingsStore.Load(SettingsPath);
+                s.Audio.MusicEnabled = value;
+                SettingsStore.Save(s, SettingsPath);
+                Settings.ReloadCommand.Execute(null);
+            }
+            catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+            {
+                Log.Write($"Einstellung konnte nicht gespeichert werden: {ex.Message}");
+            }
+        }
+    }
+
     public bool LogoOn
     {
         get => Engine.Settings.Logo.Enabled;
@@ -333,7 +361,7 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
 
             Engine.Settings.Logo.Enabled = value;
             OnPropertyChanged();
-            Log.Write(value ? "Uleimon-Logo: an (UCut setzt es unter die Cam)" : "Uleimon-Logo: aus (kommt schon aus Aitum Vertical)");
+            Log.Write(value ? "Uleimon-Logo: an (UClip setzt es unter die Cam)" : "Uleimon-Logo: aus (kommt schon aus Aitum Vertical)");
             try
             {
                 var s = SettingsStore.Load(SettingsPath);
@@ -437,7 +465,7 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (JobRunning)
         {
-            Dialogs.Info("UCut", "Es läuft schon eine Aufgabe. Warte, bis sie fertig ist, oder brich sie unten ab.");
+            Dialogs.Info("UClip", "Es läuft schon eine Aufgabe. Warte, bis sie fertig ist, oder brich sie unten ab.");
             return;
         }
 
@@ -463,7 +491,7 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
             Log.Write($"Fehler: {ex.Message}");
             if (ex is not OperationCanceledException)
             {
-                Dialogs.Info("UCut – Fehler", ex.Message);
+                Dialogs.Info("UClip – Fehler", ex.Message);
             }
         }
         finally

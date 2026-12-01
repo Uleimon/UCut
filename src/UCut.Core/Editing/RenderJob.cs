@@ -16,7 +16,17 @@ public sealed record RenderJob(
     double? LogoCenterYOverride,
     ReframePlan? Reframe = null,
     bool UseCover = true,
-    int AudioTracks = 1);
+    int AudioTracks = 1,
+    AudioPlan? Audio = null);
+
+/// <summary>
+/// Background music and how the tracks come out. TrackNames = names of the source tracks (OBS titles).
+/// </summary>
+public sealed record AudioPlan(string? Music, double MusicBelowDb, bool Ducking, bool SeparateTracks, IReadOnlyList<string> TrackNames)
+{
+    /// <summary>Loudness of voice + game in the mix with music (LUFS). The music sits MusicBelowDb under it.</summary>
+    public const double VoiceLufs = -16;
+}
 
 public static class RenderCommand
 {
@@ -76,22 +86,116 @@ public static class RenderCommand
             current = n;
         }
 
-        var mix = job.AudioTracks > 1;
-        if (mix)
+        var video = current == "[0:v]" ? "0:v" : current;
+        var audio = AudioGraph(job, musicInput: useLogo ? 2 : 1, filters, args);
+        if (filters.Count > 0 || audio.Maps.Count > 0)
         {
-            // several OBS tracks (mic, game, ...): one mixed track, players only play the first one
-            filters.Add(UCut.Media.Ffmpeg.MixFilter(job.AudioTracks, "[aout]"));
-        }
+            if (filters.Count > 0)
+            {
+                args.AddRange(["-filter_complex", string.Join(';', filters)]);
+            }
 
-        if (filters.Count > 0)
-        {
-            var video = current == "[0:v]" ? "0:v" : current;
-            args.AddRange(["-filter_complex", string.Join(';', filters), "-map", video, "-map", mix ? "[aout]" : "0:a?"]);
+            args.AddRange(["-map", video]);
+            if (audio.Maps.Count == 0)
+            {
+                args.AddRange(["-map", "0:a?"]);
+            }
+
+            foreach (var map in audio.Maps)
+            {
+                args.AddRange(["-map", map]);
+            }
+
+            args.AddRange(audio.Metadata);
         }
 
         args.AddRange(["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-threads", UCut.Media.Gentle.EncoderThreads, "-pix_fmt", "yuv420p",
                        "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", job.Output]);
         return args;
+    }
+
+    private sealed record AudioOut(List<string> Maps, List<string> Metadata);
+
+    /// <summary>
+    /// Builds the audio part. Track 1 is always everything mixed (players and TikTok play only track 1).
+    /// With separate tracks the own tracks and the music follow as extra tracks (for Premiere).
+    /// Adds the music input to <paramref name="args"/> (must come right after the other inputs).
+    /// </summary>
+    private static AudioOut AudioGraph(RenderJob job, int musicInput, List<string> filters, List<string> args)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        var n = job.AudioTracks;
+        var plan = job.Audio;
+        var music = plan?.Music is { Length: > 0 } m && File.Exists(m) ? m : null;
+        var separate = plan is { SeparateTracks: true } && n > 0 && (n > 1 || music is not null);
+        var maps = new List<string>();
+        var meta = new List<string>();
+
+        if (music is null)
+        {
+            if (n <= 1 && !separate)
+            {
+                return new AudioOut(maps, meta); // one track: take it as it is
+            }
+
+            filters.Add(UCut.Media.Ffmpeg.MixFilter(n, "[aout]"));
+        }
+        else
+        {
+            var d = job.Cut.Duration;
+            args.AddRange(["-stream_loop", "-1", "-t", d.ToString("0.###", ci), "-i", music]);
+            var musicLufs = AudioPlan.VoiceLufs - plan!.MusicBelowDb;
+            var fadeOut = Math.Min(2, d / 4);
+            filters.Add($"[{musicInput}:a]aresample=48000,loudnorm=I={musicLufs.ToString("0.#", ci)}:TP=-3:LRA=11,aresample=48000," +
+                        $"afade=t=in:d={Math.Min(1, d / 4).ToString("0.###", ci)},afade=t=out:st={(d - fadeOut).ToString("0.###", ci)}:d={fadeOut.ToString("0.###", ci)}[mus]");
+            var musicOut = "[mus]";
+            if (n == 0)
+            {
+                filters.Add("[mus]anull[aout]");
+            }
+            else
+            {
+                filters.Add(n > 1 ? UCut.Media.Ffmpeg.MixFilter(n, "[voice]") : "[0:a:0]anull[voice]");
+                filters.Add($"[voice]loudnorm=I={AudioPlan.VoiceLufs.ToString("0.#", ci)}:TP=-1.5:LRA=11,aresample=48000[vn]");
+                var voice = "[vn]";
+                if (plan.Ducking)
+                {
+                    // music ducks while someone talks
+                    filters.Add("[vn]asplit=2[vmain][vkey]");
+                    filters.Add("[mus][vkey]sidechaincompress=threshold=0.03:ratio=4:attack=30:release=600[mduck]");
+                    voice = "[vmain]";
+                    musicOut = "[mduck]";
+                }
+
+                if (separate)
+                {
+                    filters.Add($"{musicOut}asplit=2[mmix][mtrack]");
+                    musicOut = "[mmix]";
+                }
+
+                filters.Add($"{voice}{musicOut}amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout]");
+            }
+        }
+
+        maps.Add("[aout]");
+        if (separate)
+        {
+            meta.AddRange(["-metadata:s:a:0", "title=Mix (alles)", "-metadata:s:a:0", "handler_name=Mix (alles)", "-disposition:a:0", "default"]);
+            for (var i = 0; i < n; i++)
+            {
+                maps.Add($"0:a:{i}");
+                var name = plan!.TrackNames.Count > i ? plan.TrackNames[i] : $"Audio {i + 1}";
+                meta.AddRange([$"-metadata:s:a:{maps.Count - 1}", $"title={name}", $"-metadata:s:a:{maps.Count - 1}", $"handler_name={name}", $"-disposition:a:{maps.Count - 1}", "0"]);
+            }
+
+            if (music is not null)
+            {
+                maps.Add("[mtrack]");
+                meta.AddRange([$"-metadata:s:a:{maps.Count - 1}", "title=Musik", $"-metadata:s:a:{maps.Count - 1}", "handler_name=Musik", $"-disposition:a:{maps.Count - 1}", "0"]);
+            }
+        }
+
+        return new AudioOut(maps, meta);
     }
 
     private static int Px(double fraction, int size) => (int)Math.Round(fraction * size);

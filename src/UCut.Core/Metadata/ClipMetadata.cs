@@ -158,6 +158,9 @@ public sealed class EditInfo
 
     /// <summary>Subtitles were removed by hand: Recreate keeps them off.</summary>
     public bool NoCaptions { get; set; }
+
+    /// <summary>Background music file used for this clip (Recreate keeps the same song).</summary>
+    public string? Music { get; set; }
 }
 
 public sealed class WordInfo

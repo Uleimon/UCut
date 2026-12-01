@@ -40,6 +40,7 @@ public sealed class UCutSettings
     public TwitchClipSettings TwitchClips { get; set; } = new();
     public UploadSettings Upload { get; set; } = new();
     public TabletSettings Tablet { get; set; } = new();
+    public AudioSettings Audio { get; set; } = new();
 
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -99,6 +100,33 @@ public sealed class CaptionSettings
     public double HookVerticalPosition { get; set; } = 0.40;
 
     public int HookFontSize { get; set; } = 62;
+}
+
+/// <summary>Background music and the audio tracks of the finished clip.</summary>
+public sealed class AudioSettings
+{
+    /// <summary>Put background music under every new clip (from <see cref="MusicFolder"/>).</summary>
+    public bool MusicEnabled { get; set; }
+
+    /// <summary>Empty = %APPDATA%\UCut\Musik. A subfolder named like the game (e.g. "GTA V") wins for that game.</summary>
+    public string MusicFolder { get; set; } = "";
+
+    /// <summary>How much quieter the music is than the voice/game (dB). 18 = clearly in the background, 12 = present, 24 = very quiet.</summary>
+    public double MusicBelowDb { get; set; } = 18;
+
+    /// <summary>Music gets quieter on its own while someone talks.</summary>
+    public bool Ducking { get; set; } = true;
+
+    /// <summary>
+    /// Keep the own tracks (OBS: e.g. game, mic, discord) and the music as extra tracks for Premiere.
+    /// Track 1 is always the full mix, because players and TikTok only play track 1.
+    /// </summary>
+    public bool KeepSeparateTracks { get; set; } = true;
+
+    public static string DefaultMusicFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "UCut", "Musik");
+
+    public string ResolvedMusicFolder => string.IsNullOrWhiteSpace(MusicFolder) ? DefaultMusicFolder : MusicFolder;
 }
 
 public sealed class CutSettings

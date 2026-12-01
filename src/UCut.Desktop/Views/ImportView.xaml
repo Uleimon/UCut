@@ -10,7 +10,7 @@
         <StackPanel DockPanel.Dock="Top">
             <TextBlock Style="{StaticResource H1}" Text="Clips hinzufügen"/>
             <TextBlock Style="{StaticResource Hint}" FontSize="13" Margin="0,4,0,16"
-                       Text="UCut schneidet den toten Anfang weg, bringt Querformat ins Hochformat (Cam oben, Spiel unten), setzt Untertitel und dein Logo, bewertet den Clip und schreibt Titel und Hashtags. Das Original bleibt unverändert."/>
+                       Text="UClip schneidet den toten Anfang weg, bringt Querformat ins Hochformat (Cam oben, Spiel unten), setzt Untertitel und dein Logo, bewertet den Clip und schreibt Titel und Hashtags. Das Original bleibt unverändert."/>
             <WrapPanel Margin="0,0,0,16">
                 <Button Command="{Binding AddFilesCommand}" Margin="0,0,8,8">
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8E5;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Videos wählen …"/></StackPanel>

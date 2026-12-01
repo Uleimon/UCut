@@ -73,7 +73,7 @@ public sealed class TabletServer(Func<UCutSettings> settings, TimeProvider? time
     }
 
     /// <param name="port">0 = any free port (tests).</param>
-    /// <param name="discovery">Answer the app's "where is UCut?" broadcast.</param>
+    /// <param name="discovery">Answer the app's "where is UClip?" broadcast.</param>
     public async Task StartAsync(int port, string code, bool discovery = true, CancellationToken ct = default)
     {
         await StopAsync().ConfigureAwait(false);

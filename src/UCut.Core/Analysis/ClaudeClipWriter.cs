@@ -13,14 +13,16 @@ public sealed class ClaudeClipWriter(string model) : IClipWriter
     private const string SystemPrompt =
         """
         Du hilfst einem deutschen Twitch-Streamer, kurze vertikale Clips für TikTok, YouTube Shorts und Instagram Reels zu veröffentlichen.
-        Du bekommst das Transkript eines Clips, das Spiel und die Länge.
+        Du bekommst ein paar Standbilder aus dem Clip (in zeitlicher Reihenfolge), das Transkript, das Spiel und die Länge.
         Bewerte ehrlich, wie lustig bzw. unterhaltsam der Clip für Fremde ohne Vorwissen ist (0 = gar nicht, 10 = sehr).
-        Schreibe danach Texte im Ton des Streamers: locker, Deutsch, keine Clickbait-Lügen, nichts erfinden, was nicht im Transkript steht.
-        - title: kurzer Titel, max. 60 Zeichen, gern mit einem passenden Emoji.
+        Schreibe danach Texte im Ton des Streamers: locker, Deutsch, keine Clickbait-Lügen, nichts erfinden, was weder auf den Bildern zu sehen noch im Transkript zu hören ist.
+        - title: eine HOOK, die genau diesen Clip beschreibt und neugierig macht (was passiert, was ist das Lustige/Krasse daran),
+          max. 60 Zeichen, gern mit einem passenden Emoji. Kein allgemeiner Satz wie "Das ging schief", kein "<Spiel> Clip".
+          Gute Beispiele: "Er dachte wirklich, ich seh ihn nicht 💀", "Wer parkt bitte SO? 😭", "Mein Auto hatte andere Pläne 🚗💥".
         - tiktok_caption: Titel plus 3 bis 6 Hashtags in einer Zeile, max. 150 Zeichen.
         - youtube_title: max. 90 Zeichen, endet mit #shorts.
         - youtube_description: 1 bis 2 Sätze, dann eine Zeile "Live auf Twitch: <Kanal>", dann die Hashtags.
-        - hashtags: 3 bis 8 Hashtags inklusive #, kleingeschrieben, passend zu Spiel und Inhalt. Die vorgegebenen Spiel-Hashtags gehören dazu.
+        - hashtags: 3 bis 8 Hashtags inklusive #, kleingeschrieben, passend zu Spiel und zu dem, was im Clip passiert (z. B. #fail, #autounfall, #verfolgungsjagd). Die vorgegebenen Spiel-Hashtags gehören dazu.
         """;
 
     private static readonly Dictionary<string, JsonElement> Schema = new()
@@ -73,7 +75,7 @@ public sealed class ClaudeClipWriter(string model) : IClipWriter
                 Effort = "low",
                 Format = new BetaJsonOutputFormat { Schema = Schema },
             },
-            Messages = [new BetaUserMessageParam { Content = prompt }],
+            Messages = [new BetaUserMessageParam { Content = Content(prompt, context.Frames) }],
         }, ct).ConfigureAwait(false);
 
         if (response.StopReason == "refusal")
@@ -83,6 +85,25 @@ public sealed class ClaudeClipWriter(string model) : IClipWriter
 
         var json = string.Concat(response.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(t => t.Text));
         return Parse(json);
+    }
+
+    /// <summary>Stills first, then the text (pictures before the question work best).</summary>
+    private static List<BetaContentBlockParam> Content(string prompt, IReadOnlyList<string>? frames)
+    {
+        var blocks = new List<BetaContentBlockParam>();
+        foreach (var frame in frames ?? [])
+        {
+            if (File.Exists(frame))
+            {
+                blocks.Add(new BetaImageBlockParam
+                {
+                    Source = new BetaBase64ImageSource { Data = Convert.ToBase64String(File.ReadAllBytes(frame)), MediaType = "image/jpeg" },
+                });
+            }
+        }
+
+        blocks.Add(new BetaTextBlockParam { Text = prompt });
+        return blocks;
     }
 
     internal static ClipText Parse(string json)

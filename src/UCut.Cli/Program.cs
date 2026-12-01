@@ -111,7 +111,7 @@ int Init()
 UCutEngine Build()
 {
     var engine = new UCutEngine(SettingsStore.Load(settingsPath), runLog);
-    runLog.Write($"--- UCut gestartet: {string.Join(' ', args)} ---");
+    runLog.Write($"--- UClip gestartet: {string.Join(' ', args)} ---");
     if (engine.Settings.Writer.UseClaude && !engine.UsesClaude)
     {
         runLog.Write("Hinweis: ANTHROPIC_API_KEY ist nicht gesetzt, Titel und Hashtags kommen aus der Vorlage (ohne Lustigkeits-Bewertung).");
@@ -182,7 +182,7 @@ async Task<int> TwitchAsync(string? since, string? until, string? max, bool all,
     var opts = engine.Settings.TwitchClips;
     if (!engine.Twitch.IsConfigured)
     {
-        Console.Error.WriteLine("Für Twitch-Clips braucht UCut deinen Kanal und eine Twitch-App:");
+        Console.Error.WriteLine("Für Twitch-Clips braucht UClip deinen Kanal und eine Twitch-App:");
         Console.Error.WriteLine("  1. https://dev.twitch.tv/console/apps -> Anwendung registrieren (Redirect-URL: https://localhost, Kategorie: Application Integration)");
         Console.Error.WriteLine("  2. In den Einstellungen unter \"games\": twitchChannel, twitchClientId und twitchClientSecret eintragen");
         return 1;

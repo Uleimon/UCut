@@ -61,7 +61,7 @@
                 <StackPanel Orientation="Horizontal">
                     <Button Content="Alle" Command="{Binding SelectAllCommand}" CommandParameter="true"/>
                     <Button Content="Keine" Command="{Binding SelectAllCommand}" CommandParameter="false"/>
-                    <TextBlock Style="{StaticResource Subtle}" VerticalAlignment="Center" Margin="8,0,0,0" Text="{Binding SelectedText, StringFormat='{}{0}Der PC bleibt wach, solange UCut arbeitet.'}"/>
+                    <TextBlock Style="{StaticResource Subtle}" VerticalAlignment="Center" Margin="8,0,0,0" Text="{Binding SelectedText, StringFormat='{}{0}Der PC bleibt wach, solange UClip arbeitet.'}"/>
                 </StackPanel>
             </DockPanel>
         </Border>

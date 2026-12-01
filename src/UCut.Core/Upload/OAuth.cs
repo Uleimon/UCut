@@ -78,8 +78,8 @@ public sealed class LoopbackReceiver : IDisposable
             var result = query.AllKeys.Where(k => k is not null).ToDictionary(k => k!, k => query[k] ?? "");
             var ok = result.ContainsKey("code");
             var html = ok
-                ? "<h2>UCut: Anmeldung geklappt.</h2><p>Du kannst dieses Fenster schließen.</p>"
-                : $"<h2>UCut: Anmeldung abgebrochen.</h2><p>{WebUtility.HtmlEncode(result.GetValueOrDefault("error_description") ?? result.GetValueOrDefault("error") ?? "")}</p>";
+                ? "<h2>UClip: Anmeldung geklappt.</h2><p>Du kannst dieses Fenster schließen.</p>"
+                : $"<h2>UClip: Anmeldung abgebrochen.</h2><p>{WebUtility.HtmlEncode(result.GetValueOrDefault("error_description") ?? result.GetValueOrDefault("error") ?? "")}</p>";
             var bytes = Encoding.UTF8.GetBytes($"<!doctype html><meta charset=utf-8><body style=\"font-family:Segoe UI,sans-serif;background:#0d0e12;color:#eee;padding:40px\">{html}</body>");
             ctx.Response.ContentType = "text/html; charset=utf-8";
             ctx.Response.ContentLength64 = bytes.Length;

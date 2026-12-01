@@ -35,7 +35,7 @@ public class TabletServerTests
         await server.StartAsync(0, "123456", discovery: false, ct);
         using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{server.Port}") };
 
-        Assert.Contains("<title>UCut</title>", await http.GetStringAsync("/", ct), StringComparison.Ordinal);
+        Assert.Contains("<title>UClip</title>", await http.GetStringAsync("/", ct), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/api/clips", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.PostAsJsonAsync("/api/login", new { code = "000000" }, ct)).StatusCode);
 

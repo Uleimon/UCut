@@ -49,7 +49,7 @@ internal sealed class SettingsViewModel : ObservableObject
         });
         RemoveAccountCommand = new RelayCommand(p =>
         {
-            if (p is AccountItem a && _main.Dialogs.Confirm("Konto entfernen", $"{a.Label} aus UCut entfernen? Du kannst es jederzeit neu verbinden."))
+            if (p is AccountItem a && _main.Dialogs.Confirm("Konto entfernen", $"{a.Label} aus UClip entfernen? Du kannst es jederzeit neu verbinden."))
             {
                 _main.Engine.Uploads.Accounts.Remove(a.Id);
                 RefreshAccounts();
@@ -62,6 +62,11 @@ internal sealed class SettingsViewModel : ObservableObject
             _ => "https://developers.facebook.com/apps/",
         }));
         ReloadCommand = new RelayCommand(_ => Load());
+        OpenMusicFolderCommand = new RelayCommand(_ =>
+        {
+            Directory.CreateDirectory(_s.Audio.ResolvedMusicFolder);
+            Shell.Open(_s.Audio.ResolvedMusicFolder);
+        });
         OpenFileCommand = new RelayCommand(_ => Shell.Open(_main.SettingsPath));
         BrowseCommand = new RelayCommand(p =>
         {
@@ -70,6 +75,10 @@ internal sealed class SettingsViewModel : ObservableObject
                 if (p is "watch")
                 {
                     WatchFolder = f;
+                }
+                else if (p is "music")
+                {
+                    MusicFolder = f;
                 }
                 else
                 {
@@ -125,6 +134,7 @@ internal sealed class SettingsViewModel : ObservableObject
     }
 
     public RelayCommand ReloadCommand { get; }
+    public RelayCommand OpenMusicFolderCommand { get; }
     public RelayCommand OpenFileCommand { get; }
     public RelayCommand BrowseCommand { get; }
     public RelayCommand InstallCommand { get; }
@@ -192,6 +202,29 @@ internal sealed class SettingsViewModel : ObservableObject
     public bool LogoEnabled { get => _s.Logo.Enabled; set { _s.Logo.Enabled = value; OnPropertyChanged(); } }
     public double MaxDeadStart { get => _s.Cut.MaxDeadStartSeconds; set { _s.Cut.MaxDeadStartSeconds = Math.Max(0, value); OnPropertyChanged(); } }
     public double MaxLength { get => _s.Cut.MaxLengthSeconds; set { _s.Cut.MaxLengthSeconds = Math.Clamp(value, 5, 600); OnPropertyChanged(); } }
+    public bool MusicEnabled { get => _s.Audio.MusicEnabled; set { _s.Audio.MusicEnabled = value; OnPropertyChanged(); } }
+
+    /// <summary>Empty shows the default folder.</summary>
+    public string MusicFolder
+    {
+        get => _s.Audio.ResolvedMusicFolder;
+        set { _s.Audio.MusicFolder = string.Equals(value, UCut.Settings.AudioSettings.DefaultMusicFolder, StringComparison.OrdinalIgnoreCase) ? "" : value; OnPropertyChanged(); }
+    }
+
+    private static readonly (string Name, double Db)[] Levels =
+        [("sehr leise (24 dB unter der Stimme)", 24), ("leise, im Hintergrund (18 dB, empfohlen)", 18), ("deutlich hörbar (12 dB)", 12)];
+
+    public IReadOnlyList<string> MusicLevels { get; } = Levels.Select(l => l.Name).ToList();
+
+    public string MusicLevel
+    {
+        get => Levels.MinBy(l => Math.Abs(l.Db - _s.Audio.MusicBelowDb)).Name;
+        set { _s.Audio.MusicBelowDb = Levels.FirstOrDefault(l => l.Name == value, Levels[1]).Db; OnPropertyChanged(); }
+    }
+
+    public bool Ducking { get => _s.Audio.Ducking; set { _s.Audio.Ducking = value; OnPropertyChanged(); } }
+    public bool KeepSeparateTracks { get => _s.Audio.KeepSeparateTracks; set { _s.Audio.KeepSeparateTracks = value; OnPropertyChanged(); } }
+
     public bool KeepEndOfLongClips { get => _s.Cut.KeepEndOfLongClips; set { _s.Cut.KeepEndOfLongClips = value; OnPropertyChanged(); } }
 
     public string ToolStatus { get => _toolStatus; private set => Set(ref _toolStatus, value); }

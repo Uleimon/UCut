@@ -122,7 +122,7 @@ internal sealed class ImportViewModel : ObservableObject
 
                 if (r.Failed > 0)
                 {
-                    _main.Dialogs.Info("UCut", $"{r.Done} Clip(s) fertig, {r.Failed} mit Fehler. Details stehen im Protokoll.");
+                    _main.Dialogs.Info("UClip", $"{r.Done} Clip(s) fertig, {r.Failed} mit Fehler. Details stehen im Protokoll.");
                 }
                 else if (r.Done > 0 && !r.Cancelled)
                 {

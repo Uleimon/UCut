@@ -163,7 +163,7 @@ internal sealed class LibraryViewModel : ObservableObject
             var cards = _filtered.ToList();
             var which = _game == AllGames && _search.Length == 0 ? "Alle" : _game != AllGames ? $"Alle {_game}-" : "Die angezeigten";
             if (_main.Dialogs.Confirm("Entladen",
-                    $"{which} {cards.Count} Clips aus UCut rausnehmen?\n\nGelöscht wird nichts: die Dateien kommen in den Ordner „{ClipLibrary.UnloadedFolderName}“ im Ausgabeordner. "
+                    $"{which} {cards.Count} Clips aus UClip rausnehmen?\n\nGelöscht wird nichts: die Dateien kommen in den Ordner „{ClipLibrary.UnloadedFolderName}“ im Ausgabeordner. "
                     + "Mit „Entladene zurückholen“ sind sie wieder da."))
             {
                 _ = UnloadAsync(cards);
@@ -268,9 +268,9 @@ internal sealed class LibraryViewModel : ObservableObject
 
             var answer = _main.Dialogs.Hint("Hochladen", p switch
             {
-                "youtube" => "1. Zieh die markierte Datei aus dem Explorer in YouTube Studio.\n2. Der Titel steht dann schon drin (die Datei heißt so).\n3. Klick in „Beschreibung“ und drück Strg+V. Da kommen Beschreibung und Hashtags rein.\n\nWenn es online ist: in UCut bei YouTube den Haken „Hochgeladen“ setzen.",
-                "instagram" => "1. Zieh die markierte Datei aus dem Explorer in Instagram.\n2. Klick in die Bildunterschrift und drück Strg+V.\n\nWenn es online ist: in UCut bei Instagram den Haken „Hochgeladen“ setzen.",
-                _ => "1. Zieh die markierte Datei aus dem Explorer in TikTok Studio.\n2. Die Beschreibung mit Hashtags steht dann schon drin (die Datei heißt so).\n3. Falls etwas fehlt: in „Beschreibung“ klicken, Strg+A, dann Strg+V.\n\nWenn es online ist: in UCut bei TikTok den Haken „Hochgeladen“ setzen.",
+                "youtube" => "1. Zieh die markierte Datei aus dem Explorer in YouTube Studio.\n2. Der Titel steht dann schon drin (die Datei heißt so).\n3. Klick in „Beschreibung“ und drück Strg+V. Da kommen Beschreibung und Hashtags rein.\n\nWenn es online ist: in UClip bei YouTube den Haken „Hochgeladen“ setzen.",
+                "instagram" => "1. Zieh die markierte Datei aus dem Explorer in Instagram.\n2. Klick in die Bildunterschrift und drück Strg+V.\n\nWenn es online ist: in UClip bei Instagram den Haken „Hochgeladen“ setzen.",
+                _ => "1. Zieh die markierte Datei aus dem Explorer in TikTok Studio.\n2. Die Beschreibung mit Hashtags steht dann schon drin (die Datei heißt so).\n3. Falls etwas fehlt: in „Beschreibung“ klicken, Strg+A, dann Strg+V.\n\nWenn es online ist: in UClip bei TikTok den Haken „Hochgeladen“ setzen.",
             });
             if (answer == HintAnswer.HideThisSession)
             {

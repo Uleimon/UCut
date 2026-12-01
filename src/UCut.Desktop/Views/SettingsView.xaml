@@ -49,7 +49,7 @@
                             <Button DockPanel.Dock="Right" Content="Wählen …" Command="{Binding BrowseCommand}" CommandParameter="output" Margin="8,0,0,0"/>
                             <TextBox Text="{Binding OutputFolder}"/>
                         </DockPanel>
-                        <TextBlock Style="{StaticResource Hint}" Text="Beim Wechsel des Ausgabeordners den alten Ordner mitsamt twitch-clips.json verschieben, sonst lädt UCut fertige Twitch-Clips noch einmal."/>
+                        <TextBlock Style="{StaticResource Hint}" Text="Beim Wechsel des Ausgabeordners den alten Ordner mitsamt twitch-clips.json verschieben, sonst lädt UClip fertige Twitch-Clips noch einmal."/>
                     </StackPanel>
                 </Border>
 
@@ -82,7 +82,7 @@
                     <StackPanel>
                         <TextBlock Style="{StaticResource H2}" Text="Tablet-App"/>
                         <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap"
-                                   Text="Mit der UCut-App auf dem Tablet (Android) siehst du deine Clips, änderst Texte, schickst Clips an TikTok, YouTube oder Instagram und setzt den Haken „Hochgeladen“. PC und Tablet müssen im selben WLAN sein, UCut muss am PC laufen. Beim ersten Mal fragt Windows, ob UCut ins Netzwerk darf: auf „Zulassen“ klicken."/>
+                                   Text="Mit der UClip-App auf dem Tablet (Android) siehst du deine Clips, änderst Texte, schickst Clips an TikTok, YouTube oder Instagram und setzt den Haken „Hochgeladen“. PC und Tablet müssen im selben WLAN sein, UClip muss am PC laufen. Beim ersten Mal fragt Windows, ob UClip ins Netzwerk darf: auf „Zulassen“ klicken."/>
                         <CheckBox Content="Tablet-App erlauben" IsChecked="{Binding TabletEnabled}" Margin="0,6,0,0"/>
                         <TextBlock Text="{Binding TabletStatus}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,8,0,0"/>
                         <WrapPanel Margin="0,10,0,0">
@@ -184,6 +184,23 @@
                         <TextBox Text="{Binding MaxLength}" Width="120" HorizontalAlignment="Left"/>
                         <CheckBox Content="Längere Clips: das Ende behalten (Backtrack, der lustige Moment ist am Schluss)" IsChecked="{Binding KeepEndOfLongClips}" Margin="0,8,0,0"/>
                         <CheckBox Content="Uleimon-Logo unter die Cam" IsChecked="{Binding LogoEnabled}" Margin="0,12,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource H2}" Text="Ton und Musik"/>
+                        <CheckBox Content="Hintergrundmusik unter jeden neuen Clip legen" IsChecked="{Binding MusicEnabled}"/>
+                        <TextBlock Style="{StaticResource Field}" Text="Musik-Ordner (Lieder als mp3, wav oder m4a; ein Unterordner mit dem Spielnamen, z. B. &quot;GTA V&quot;, gilt nur für dieses Spiel)"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Öffnen" Command="{Binding OpenMusicFolderCommand}" Margin="6,0,0,0"/>
+                            <Button DockPanel.Dock="Right" Content="Wählen" Command="{Binding BrowseCommand}" CommandParameter="music" Margin="6,0,0,0"/>
+                            <TextBox Text="{Binding MusicFolder}"/>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Field}" Text="Musik-Lautstärke (UClip gleicht jedes Lied automatisch an)"/>
+                        <ComboBox ItemsSource="{Binding MusicLevels}" SelectedItem="{Binding MusicLevel}" HorizontalAlignment="Left" MinWidth="360"/>
+                        <CheckBox Content="Musik leiser, während jemand spricht" IsChecked="{Binding Ducking}" Margin="0,8,0,0"/>
+                        <CheckBox Content="Tonspuren einzeln behalten (für Premiere: Spur 1 = alles gemischt, danach deine OBS-Spuren und die Musik)" IsChecked="{Binding KeepSeparateTracks}" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
 

@@ -54,7 +54,7 @@ internal sealed class AsyncCommand(Func<object?, Task> execute, Func<object?, bo
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or System.Net.Http.HttpRequestException or ArgumentException)
         {
             // Errors are shown, never swallowed.
-            System.Windows.MessageBox.Show(ex.Message, "UCut – Fehler", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            System.Windows.MessageBox.Show(ex.Message, "UClip – Fehler", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
         finally
         {

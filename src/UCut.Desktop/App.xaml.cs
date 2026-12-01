@@ -53,7 +53,7 @@ public partial class App : Application
             }
 
             _showingError = true;
-            MessageBox.Show(args.Exception.ToString(), "UCut – unerwarteter Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(args.Exception.ToString(), "UClip – unerwarteter Fehler", MessageBoxButton.OK, MessageBoxImage.Error);
             _showingError = false;
             args.Handled = true;
         };
@@ -107,7 +107,7 @@ public partial class App : Application
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(CrashFile)!);
-            File.AppendAllText(CrashFile, $"[{DateTime.Now:dd.MM.yyyy HH:mm:ss}] UCut {typeof(App).Assembly.GetName().Version}{Environment.NewLine}{error}{Environment.NewLine}{Environment.NewLine}");
+            File.AppendAllText(CrashFile, $"[{DateTime.Now:dd.MM.yyyy HH:mm:ss}] UClip {typeof(App).Assembly.GetName().Version}{Environment.NewLine}{error}{Environment.NewLine}{Environment.NewLine}");
         }
         catch (IOException)
         {

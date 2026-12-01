@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0d0e12">
-<title>UCut</title>
+<title>UClip</title>
 <style>
   :root {
     --bg: #0d0e12; --side: #121318; --surface: #191a21; --surface2: #22242d; --line: #2e303b;
@@ -66,7 +66,7 @@
 <body>
 <div id="login" class="login hidden">
   <div class="logo">U<span>Cut</span></div>
-  <p>Gib den Code ein, der am PC in UCut unter <b>Einstellungen → Tablet-App</b> steht.</p>
+  <p>Gib den Code ein, der am PC in UClip unter <b>Einstellungen → Tablet-App</b> steht.</p>
   <input id="code" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000">
   <button class="primary" id="loginBtn" style="width:100%">Verbinden</button>
   <p id="loginErr" class="hint"></p>
@@ -164,7 +164,7 @@ async function start() {
   $("offlineBanner").classList.toggle("hidden", !offline);
   document.querySelectorAll(".onlineOnly").forEach(e => { if (offline) e.classList.add("hidden"); });
   if (location.search) history.replaceState(null, "", "/" + location.hash);
-  $("pcName").textContent = (offline ? "Offline · " : "PC: ") + pc + " · UCut " + hello.version;
+  $("pcName").textContent = (offline ? "Offline · " : "PC: ") + pc + " · UClip " + hello.version;
   $("app").classList.remove("hidden");
   await load();
 }
@@ -173,7 +173,7 @@ async function load() {
   try {
     clips = await api("/api/clips");
   } catch (e) {
-    if (e.message !== "login") toast("PC nicht erreichbar. Läuft UCut am PC?");
+    if (e.message !== "login") toast("PC nicht erreichbar. Läuft UClip am PC?");
     return;
   }
   const games = [...new Set(clips.map(c => c.game).filter(g => g))].sort();
@@ -369,7 +369,7 @@ function clearOffline() {
 // Called by the app after sharing.
 window.ucutShared = (id, key) => toast("Wenn das Video online ist: Haken bei „Hochgeladen“ setzen.");
 
-start().catch(() => toast("PC nicht erreichbar. Läuft UCut am PC?"));
+start().catch(() => toast("PC nicht erreichbar. Läuft UClip am PC?"));
 </script>
 </body>
 </html>
