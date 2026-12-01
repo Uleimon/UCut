@@ -182,6 +182,38 @@ public class EditingTests
     }
 
     [Fact]
+    public async Task Titel_und_Hashtags_stehen_im_Video()
+    {
+        var dir = Directory.CreateTempSubdirectory("ucut-tags-");
+        try
+        {
+            var src = Path.Combine(dir.FullName, "clip.mp4");
+            await UCut.Media.ProcessRunner.RunCheckedAsync("ffmpeg", [
+                "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=180x320:d=1", "-f", "lavfi", "-i", "sine=duration=1", "-f", "lavfi", "-i", "sine=duration=1",
+                "-map", "0:v", "-map", "1:a", "-map", "2:a", "-c:v", "libx264", "-c:a", "aac", "-metadata:s:a:0", "handler_name=Mix (alles)", "-metadata:s:a:1", "handler_name=Mikro", src]);
+            var meta = new UCut.Metadata.ClipMetadata { Game = "GTA V" };
+            meta.YouTube.Title = "Wer parkt bitte SO? 😭 #shorts";
+            meta.YouTube.Description = "Einparken auf GTA-Art.";
+            meta.YouTube.Tags = ["gta5", "#fail"];
+            meta.TikTok.Caption = "Wer parkt bitte SO? 😭 #gta5 #fail";
+
+            await UCut.Metadata.VideoTags.WriteAsync("ffmpeg", src, meta);
+
+            var r = await UCut.Media.ProcessRunner.RunCheckedAsync("ffprobe", ["-v", "error", "-show_entries", "format_tags", "-of", "json", src]);
+            Assert.Contains("Wer parkt bitte SO?", r.StdOut, StringComparison.Ordinal);
+            Assert.Contains("#gta5 #fail", r.StdOut, StringComparison.Ordinal);
+            Assert.Contains("Einparken auf GTA-Art.", r.StdOut, StringComparison.Ordinal);
+            var info = await new UCut.Media.Ffmpeg("ffmpeg", "ffprobe").ProbeAsync(src);
+            Assert.Equal(["Mix (alles)", "Mikro"], info.AudioTracks);
+            Assert.Single(Directory.GetFiles(dir.FullName));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Automatische_Logo_Hoehe_ersetzt_die_feste()
     {
         var job = new RenderJob("in.mp4", "out.mp4", new CutPlan(0, 5, null), 1000, 2000, null, "logo.png",

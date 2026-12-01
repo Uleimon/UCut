@@ -1031,6 +1031,21 @@ internal sealed class LibraryViewModel : ObservableObject
         {
             Save(c);
             _main.Log.Write($"Texte gespeichert: {c.Title}");
+            _ = WriteVideoTagsAsync(c);
+        }
+    }
+
+    /// <summary>Changed texts also go into the video file (title, caption with hashtags, description).</summary>
+    private async Task WriteVideoTagsAsync(ClipCard c)
+    {
+        try
+        {
+            await UCut.Metadata.VideoTags.WriteAsync(_main.Engine.Settings.FfmpegPath, c.Clip.VideoPath, c.Clip.Metadata);
+            _main.Log.Write($"Titel und Hashtags stehen jetzt auch im Video: {c.Title}");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            _main.Log.Write($"Titel/Hashtags konnten nicht ins Video geschrieben werden (läuft es gerade im Player?): {ex.Message}");
         }
     }
 

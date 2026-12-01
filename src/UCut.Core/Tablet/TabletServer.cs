@@ -202,6 +202,18 @@ public sealed class TabletServer(Func<UCutSettings> settings, TimeProvider? time
 
             m.Instagram.Caption = t.InstagramCaption ?? m.Instagram.Caption;
             c.Save();
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await UCut.Metadata.VideoTags.WriteAsync(settings().FfmpegPath, c.VideoPath, m).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                {
+                    // the texts are saved in the info file; the video keeps its old tags until the next save
+                    System.Diagnostics.Debug.WriteLine(ex.Message);
+                }
+            });
             ClipsChanged?.Invoke();
             return Results.Ok(ToDto(c));
         });

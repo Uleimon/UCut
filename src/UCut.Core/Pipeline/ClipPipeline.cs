@@ -269,6 +269,15 @@ public sealed class ClipPipeline(
             }
             var metaPath = Path.ChangeExtension(output, ".json");
             meta.Save(metaPath);
+            try
+            {
+                // Title and hashtags also inside the video file (Windows "Eigenschaften", upload pages that read them).
+                await VideoTags.WriteAsync(ffmpeg.FfmpegPath, output, meta, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log($"  Titel/Hashtags konnten nicht ins Video geschrieben werden: {ex.Message}");
+            }
 
             var fun = text.Funniness is { } f ? $", Lustigkeit {f}/10" : "";
             log($"  Fertig: {output} (Score {score.Total}/100{fun})");
