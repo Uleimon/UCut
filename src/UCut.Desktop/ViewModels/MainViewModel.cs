@@ -30,6 +30,9 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
         _ui = ui;
         Log = new RunLog();
         Log.Line += line => _ = _ui.BeginInvoke(() => LogPage?.Add(line));
+        UCut.Media.Gentle.ModeChanged += gentle => Log.Write(gentle
+            ? "Du bist wieder am PC: UClip arbeitet leise im Hintergrund weiter."
+            : "Niemand am PC: UClip arbeitet jetzt mit voller Kraft.");
 
         var settings = UCutEngine.LoadOrCreateSettings(settingsPath, out var created);
         Engine = CreateEngine(settings);

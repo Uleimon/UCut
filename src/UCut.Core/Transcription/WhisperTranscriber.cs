@@ -12,9 +12,15 @@ public sealed class WhisperTranscriber(WhisperSettings settings, Action<string>?
         var type = ParseModel(settings.Model);
         var modelPath = await EnsureModelAsync(ct).ConfigureAwait(false);
 
+        if (!settings.UseGpu)
+        {
+            Whisper.net.LibraryLoader.RuntimeOptions.RuntimeLibraryOrder = [Whisper.net.LibraryLoader.RuntimeLibrary.Cpu, Whisper.net.LibraryLoader.RuntimeLibrary.CpuNoAvx];
+        }
+
         // DTW timestamps give usable per-word times; the plain token timestamps of whisper.cpp drift by seconds.
         using var factory = WhisperFactory.FromPath(modelPath, new WhisperFactoryOptions
         {
+            UseGpu = settings.UseGpu,
             UseDtwTimeStamps = dtw,
             HeadsPreset = dtw ? HeadsFor(type) : WhisperAlignmentHeadsPreset.None,
         });
@@ -36,8 +42,12 @@ public sealed class WhisperTranscriber(WhisperSettings settings, Action<string>?
             }
         }
 
+        LoadedRuntime = Whisper.net.LibraryLoader.RuntimeOptions.LoadedLibrary?.ToString();
         return new Transcript(BuildWords(tokens));
     }
+
+    /// <summary>Which whisper.cpp library ran (Vulkan, Cuda, Cpu, ...), for the log.</summary>
+    public static string? LoadedRuntime { get; private set; }
 
     internal sealed record RawToken(string Text, double Time);
 

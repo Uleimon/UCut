@@ -202,6 +202,10 @@ internal sealed class SettingsViewModel : ObservableObject
     public bool LogoEnabled { get => _s.Logo.Enabled; set { _s.Logo.Enabled = value; OnPropertyChanged(); } }
     public double MaxDeadStart { get => _s.Cut.MaxDeadStartSeconds; set { _s.Cut.MaxDeadStartSeconds = Math.Max(0, value); OnPropertyChanged(); } }
     public double MaxLength { get => _s.Cut.MaxLengthSeconds; set { _s.Cut.MaxLengthSeconds = Math.Clamp(value, 5, 600); OnPropertyChanged(); } }
+    public bool UseGpu { get => _s.Whisper.UseGpu; set { _s.Whisper.UseGpu = value; OnPropertyChanged(); } }
+    public bool FullPowerWhenIdle { get => _s.Whisper.FullPowerWhenIdle; set { _s.Whisper.FullPowerWhenIdle = value; OnPropertyChanged(); } }
+    public int IdleMinutes { get => _s.Whisper.IdleMinutes; set { _s.Whisper.IdleMinutes = Math.Clamp(value, 1, 120); OnPropertyChanged(); } }
+
     public bool MusicEnabled { get => _s.Audio.MusicEnabled; set { _s.Audio.MusicEnabled = value; OnPropertyChanged(); } }
 
     /// <summary>Empty shows the default folder.</summary>

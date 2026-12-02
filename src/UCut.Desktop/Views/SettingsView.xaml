@@ -176,6 +176,13 @@
                         <ComboBox ItemsSource="{Binding ReframeModes}" SelectedItem="{Binding ReframeMode}" HorizontalAlignment="Left" MinWidth="360"/>
                         <TextBlock Style="{StaticResource Field}" Text="Spracherkennung"/>
                         <ComboBox ItemsSource="{Binding WhisperModels}" SelectedItem="{Binding WhisperModel}" HorizontalAlignment="Left" MinWidth="360"/>
+                        <CheckBox Content="Grafikkarte für die Spracherkennung nutzen (viel schneller; wenn es nicht klappt, nimmt UClip den Prozessor)" IsChecked="{Binding UseGpu}" Margin="0,8,0,0"/>
+                        <CheckBox Content="Volle Kraft, wenn ich den PC nicht benutze (sonst arbeitet UClip leise im Hintergrund)" IsChecked="{Binding FullPowerWhenIdle}" Margin="0,8,0,0"/>
+                        <StackPanel Orientation="Horizontal" Margin="24,4,0,0">
+                            <TextBlock Style="{StaticResource Subtle}" VerticalAlignment="Center" Text="„Nicht benutzt“ = keine Maus und Tastatur seit"/>
+                            <TextBox Text="{Binding IdleMinutes}" Width="50" Margin="8,0"/>
+                            <TextBlock Style="{StaticResource Subtle}" VerticalAlignment="Center" Text="Minuten und kein Spiel im Vollbild"/>
+                        </StackPanel>
                         <TextBlock Style="{StaticResource Field}" Text="Sprache (de, en oder auto)"/>
                         <TextBox Text="{Binding Language}" Width="120" HorizontalAlignment="Left"/>
                         <TextBlock Style="{StaticResource Field}" Text="Stille am Anfang wegschneiden ab (Sekunden)"/>

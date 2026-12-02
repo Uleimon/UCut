@@ -226,6 +226,31 @@ public class EditingTests
     }
 
     [Fact]
+    public void Volle_Kraft_nur_wenn_niemand_am_PC_ist()
+    {
+        try
+        {
+            UCut.Media.Gentle.AwayOverride = () => true;
+            UCut.Media.Gentle.FullPowerWhenIdle = true;
+            Assert.False(UCut.Media.Gentle.HoldBack);
+            Assert.Equal(Environment.ProcessorCount.ToString(System.Globalization.CultureInfo.InvariantCulture), UCut.Media.Gentle.EncoderThreads);
+
+            UCut.Media.Gentle.FullPowerWhenIdle = false;
+            Assert.True(UCut.Media.Gentle.HoldBack);
+
+            UCut.Media.Gentle.FullPowerWhenIdle = true;
+            UCut.Media.Gentle.AwayOverride = () => false;
+            Assert.True(UCut.Media.Gentle.HoldBack);
+            Assert.Equal(Math.Max(2, Environment.ProcessorCount / 2).ToString(System.Globalization.CultureInfo.InvariantCulture), UCut.Media.Gentle.EncoderThreads);
+        }
+        finally
+        {
+            UCut.Media.Gentle.AwayOverride = null;
+            UCut.Media.Gentle.FullPowerWhenIdle = true;
+        }
+    }
+
+    [Fact]
     public void Automatische_Logo_Hoehe_ersetzt_die_feste()
     {
         var job = new RenderJob("in.mp4", "out.mp4", new CutPlan(0, 5, null), 1000, 2000, null, "logo.png",

@@ -70,6 +70,14 @@ public sealed class WhisperSettings
 
     /// <summary>Same for clips added by hand and Twitch imports.</summary>
     public bool InstantImport { get; set; } = true;
+
+    /// <summary>Use the graphics card (Vulkan: NVIDIA, AMD, Intel) for speech recognition; falls back to the processor on its own.</summary>
+    public bool UseGpu { get; set; } = true;
+
+    /// <summary>When nobody uses the PC (no mouse/keyboard for <see cref="IdleMinutes"/>, no fullscreen game), work with full power.</summary>
+    public bool FullPowerWhenIdle { get; set; } = true;
+
+    public int IdleMinutes { get; set; } = 3;
 }
 
 public sealed class CaptionSettings

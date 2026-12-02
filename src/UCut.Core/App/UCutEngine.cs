@@ -41,6 +41,8 @@ public sealed class UCutEngine : IDisposable
         Directory.CreateDirectory(settings.OutputFolder);
         log.FilePath = Path.Combine(settings.OutputFolder, LogFileName);
 
+        Gentle.FullPowerWhenIdle = settings.Whisper.FullPowerWhenIdle;
+        Gentle.IdleAfter = TimeSpan.FromMinutes(Math.Max(1, settings.Whisper.IdleMinutes));
         Ffmpeg = new Ffmpeg(settings.FfmpegPath, settings.FfprobePath);
         writer ??= settings.Writer.UseClaude && ClaudeClipWriter.IsAvailable ? new ClaudeClipWriter(settings.Writer.Model) : new TemplateClipWriter();
         UsesClaude = writer is not TemplateClipWriter;
