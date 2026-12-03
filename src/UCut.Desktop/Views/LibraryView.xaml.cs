@@ -62,6 +62,17 @@ public partial class LibraryView : UserControl
 
     private void OnVmChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == LibraryViewModel.PlayerFileChanged)
+        {
+            // The one-track copy is ready and replaced the file in the player: keep playing.
+            if (_playing)
+            {
+                Dispatcher.BeginInvoke(() => Player.Play(), DispatcherPriority.Background);
+            }
+
+            return;
+        }
+
         if (e.PropertyName == nameof(LibraryViewModel.Selected))
         {
             if (_vm?.Selected is null)

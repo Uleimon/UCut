@@ -251,6 +251,53 @@ public class EditingTests
     }
 
     [Fact]
+    public async Task Player_bekommt_immer_genau_eine_Tonspur()
+    {
+        var dir = Directory.CreateTempSubdirectory("ucut-preview-");
+        try
+        {
+            async Task<string> Make(string name, params string[] titles)
+            {
+                var file = Path.Combine(dir.FullName, name);
+                List<string> args = ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=180x320:d=1"];
+                foreach (var _ in titles)
+                {
+                    args.AddRange(["-f", "lavfi", "-i", "sine=duration=1"]);
+                }
+
+                args.AddRange(["-map", "0:v"]);
+                for (var i = 0; i < titles.Length; i++)
+                {
+                    args.AddRange(["-map", $"{i + 1}:a", $"-metadata:s:a:{i}", $"handler_name={titles[i]}"]);
+                }
+
+                args.AddRange(["-c:v", "libx264", "-c:a", "aac", file]);
+                await UCut.Media.ProcessRunner.RunCheckedAsync("ffmpeg", args);
+                return file;
+            }
+
+            var ff = new UCut.Media.Ffmpeg("ffmpeg", "ffprobe");
+            var cache = Path.Combine(dir.FullName, "cache");
+            var single = await Make("single.mp4", "Spiel");
+            Assert.Equal(single, await UCut.Media.PlayerPreview.GetAsync(ff, single, cache));
+
+            var withMix = await Make("mix.mp4", "Mix (alles)", "Spiel", "Mikro");
+            var p1 = await UCut.Media.PlayerPreview.GetAsync(ff, withMix, cache);
+            Assert.Equal(["Mix (alles)"], (await ff.ProbeAsync(p1)).AudioTracks);
+            Assert.Equal(p1, await UCut.Media.PlayerPreview.GetAsync(ff, withMix, cache));
+
+            var old = await Make("alt.mp4", "Spiel", "Mikro");
+            var p2 = await UCut.Media.PlayerPreview.GetAsync(ff, old, cache);
+            Assert.Single((await ff.ProbeAsync(p2)).AudioTracks);
+            Assert.True((await ff.ReadPcmAsync(p2, 0.2, 0.5, 8000)).Max(v => Math.Abs((int)v)) > 1000);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Automatische_Logo_Hoehe_ersetzt_die_feste()
     {
         var job = new RenderJob("in.mp4", "out.mp4", new CutPlan(0, 5, null), 1000, 2000, null, "logo.png",

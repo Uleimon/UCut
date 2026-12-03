@@ -33,7 +33,18 @@ internal sealed class ClipCard(LibraryClip clip) : ObservableObject
     public string SourceText => Clip.Metadata.Origin is { } o ? $"{o.Platform}-Clip · {o.Views} Aufrufe" : "Aufnahme";
     public string Layout => Clip.Metadata.Layout?.Status ?? "";
     public string Transcript => Clip.Metadata.Transcript;
-    public Uri VideoUri => new(Clip.VideoPath);
+    private string? _playPath;
+
+    /// <summary>What the player inside UClip plays: a one-track copy when the clip has several audio tracks (see PlayerPreview).</summary>
+    public Uri VideoUri => new(_playPath ?? Clip.VideoPath);
+
+    public bool HasPlayPath => _playPath is not null;
+
+    public void SetPlayPath(string path)
+    {
+        _playPath = path;
+        OnPropertyChanged(nameof(VideoUri));
+    }
 
     public string TikTokCaption { get => Clip.Metadata.TikTok.Caption; set { Clip.Metadata.TikTok.Caption = value; Dirty = true; } }
     public string YouTubeTitle { get => Clip.Metadata.YouTube.Title; set { Clip.Metadata.YouTube.Title = value; Dirty = true; OnPropertyChanged(nameof(Title)); } }
@@ -491,6 +502,35 @@ internal sealed class LibraryViewModel : ObservableObject
 
     public string Search { get => _search; set { if (Set(ref _search, value ?? "")) { _shown = PageSize; ApplyFilter(); } } }
 
+    /// <summary>Raised after the player file of the selected clip changed (the view starts it again if it was playing).</summary>
+    public const string PlayerFileChanged = "PlayerFile";
+
+    private async Task PreparePlayerAsync(ClipCard? card)
+    {
+        if (card is null || card.HasPlayPath)
+        {
+            return;
+        }
+
+        try
+        {
+            var ffmpeg = _main.Engine.Ffmpeg;
+            var path = await Task.Run(() => UCut.Media.PlayerPreview.GetAsync(ffmpeg, card.Clip.VideoPath));
+            if (!string.Equals(path, card.Clip.VideoPath, StringComparison.OrdinalIgnoreCase))
+            {
+                card.SetPlayPath(path);
+                if (ReferenceEquals(card, _selected))
+                {
+                    OnPropertyChanged(PlayerFileChanged);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            _main.Log.Write($"Vorschau mit allen Tonspuren ging nicht, der Player spielt die Datei direkt: {ex.Message}");
+        }
+    }
+
     public ClipCard? Selected
     {
         get => _selected;
@@ -506,6 +546,7 @@ internal sealed class LibraryViewModel : ObservableObject
 
                 OnPropertyChanged(nameof(HasSelection));
                 RefreshTargets();
+                _ = PreparePlayerAsync(value);
             }
         }
     }
