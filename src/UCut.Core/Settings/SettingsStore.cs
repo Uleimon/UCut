@@ -34,6 +34,18 @@ public static class SettingsStore
         g.Processes = new Dictionary<string, string>(g.Processes, StringComparer.OrdinalIgnoreCase);
         g.Aliases = new Dictionary<string, string>(g.Aliases, StringComparer.OrdinalIgnoreCase);
         g.Hashtags = new Dictionary<string, string[]>(g.Hashtags, StringComparer.OrdinalIgnoreCase);
+        // Ulei (2026-12-03): captions lower (bottom third, still centred) and a bit smaller. Old defaults move along;
+        // values chosen by hand stay.
+        if (Math.Abs(settings.Captions.VerticalPosition - 0.62) < 0.001)
+        {
+            settings.Captions.VerticalPosition = 0.75;
+        }
+
+        if (settings.Captions.FontSize == 78)
+        {
+            settings.Captions.FontSize = 64;
+        }
+
         return settings;
     }
 

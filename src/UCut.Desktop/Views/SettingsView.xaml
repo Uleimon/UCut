@@ -219,6 +219,8 @@
                         <CheckBox Content="GROSSBUCHSTABEN" IsChecked="{Binding Uppercase}"/>
                         <TextBlock Style="{StaticResource Field}" Text="Schriftgröße"/>
                         <TextBox Text="{Binding CaptionSize}" Width="120" HorizontalAlignment="Left"/>
+                        <TextBlock Style="{StaticResource Field}" Text="Höhe der Untertitel (Prozent von oben: 50 = Mitte, 75 = unteres Drittel, höchstens 85)"/>
+                        <TextBox Text="{Binding CaptionPosition}" Width="120" HorizontalAlignment="Left"/>
                         <TextBlock Style="{StaticResource Field}" Text="Wörter gleichzeitig"/>
                         <TextBox Text="{Binding WordsPerLine}" Width="120" HorizontalAlignment="Left"/>
                         <TextBlock Style="{StaticResource Field}" Text="Farbe des gesprochenen Worts (#RRGGBB)"/>

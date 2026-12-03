@@ -195,6 +195,13 @@ internal sealed class SettingsViewModel : ObservableObject
 
     public bool CaptionsEnabled { get => _s.Captions.Enabled; set { _s.Captions.Enabled = value; OnPropertyChanged(); } }
     public bool HookEnabled { get => _s.Captions.HookEnabled; set { _s.Captions.HookEnabled = value; OnPropertyChanged(); } }
+    /// <summary>Height of the captions in percent from the top (75 = lower third, still in the middle).</summary>
+    public int CaptionPosition
+    {
+        get => (int)Math.Round(_s.Captions.VerticalPosition * 100);
+        set { _s.Captions.VerticalPosition = Math.Clamp(value, 20, 85) / 100.0; OnPropertyChanged(); }
+    }
+
     public int CaptionSize { get => _s.Captions.FontSize; set { _s.Captions.FontSize = Math.Clamp(value, 30, 160); OnPropertyChanged(); } }
     public int WordsPerLine { get => _s.Captions.WordsPerLine; set { _s.Captions.WordsPerLine = Math.Clamp(value, 1, 8); OnPropertyChanged(); } }
     public string HighlightColor { get => _s.Captions.HighlightColor; set { _s.Captions.HighlightColor = value.Trim(); OnPropertyChanged(); } }

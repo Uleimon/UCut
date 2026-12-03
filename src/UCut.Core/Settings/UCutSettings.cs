@@ -84,7 +84,7 @@ public sealed class CaptionSettings
 {
     public bool Enabled { get; set; } = true;
     public string Font { get; set; } = "Arial Black";
-    public int FontSize { get; set; } = 78;
+    public int FontSize { get; set; } = 64;
 
     /// <summary>Words shown at the same time.</summary>
     public int WordsPerLine { get; set; } = 3;
@@ -93,7 +93,7 @@ public sealed class CaptionSettings
     public string HighlightColor { get; set; } = "#FFE500";
 
     /// <summary>Vertical position of the caption centre as a fraction of the video height (0 = top, 1 = bottom).</summary>
-    public double VerticalPosition { get; set; } = 0.62;
+    public double VerticalPosition { get; set; } = 0.75;
 
     /// <summary>Write captions in capital letters.</summary>
     public bool Uppercase { get; set; } = true;

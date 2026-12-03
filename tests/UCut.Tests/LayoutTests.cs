@@ -14,7 +14,7 @@ public class LayoutTests
         Assert.Equal("passt", d.Status);
         Assert.True(d.UseCover);
         Assert.Equal(0.312, d.LogoCenterY, 3);
-        Assert.Equal(0.62, d.CaptionY, 3);
+        Assert.Equal(0.75, d.CaptionY, 3);
     }
 
     [Fact]
@@ -29,7 +29,7 @@ public class LayoutTests
     [Fact]
     public void Untertitel_rutschen_unter_eine_grosse_Cam()
     {
-        var d = LayoutChecker.Decide([0.55, 0.55, 0.55], null, new LogoSettings(), new CaptionSettings(), LogoHeight);
+        var d = LayoutChecker.Decide([0.55, 0.55, 0.55], null, new LogoSettings(), new CaptionSettings { VerticalPosition = 0.62 }, LogoHeight);
         Assert.Equal(0.67, d.CaptionY, 3);
         Assert.Contains(d.Notes, n => n.Contains("Untertitel", StringComparison.Ordinal));
     }
