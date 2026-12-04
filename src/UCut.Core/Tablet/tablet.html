@@ -61,11 +61,15 @@
   .banner { background: #2a2410; border: 1px solid #a16207; color: #fde68a; border-radius: 10px; padding: 8px 12px; margin-top: 10px; font-size: 14px; }
   .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 10px; }
   .panel select { margin: 8px 0; }
+  .selbar { position: sticky; bottom: 0; z-index: 6; background: var(--side); border-top: 1px solid var(--line); padding: 10px 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .card.sel { outline: 3px solid var(--accent); }
+  .pick { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,.45); display: grid; place-items: center; font-weight: 800; }
+  .card.sel .pick { background: var(--accent); border-color: var(--accent); }
 </style>
 </head>
 <body>
 <div id="login" class="login hidden">
-  <div class="logo">U<span>Cut</span></div>
+  <div class="logo">U<span>Clip</span></div>
   <p>Gib den Code ein, der am PC in UClip unter <b>Einstellungen → Tablet-App</b> steht.</p>
   <input id="code" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000">
   <button class="primary" id="loginBtn" style="width:100%">Verbinden</button>
@@ -76,10 +80,11 @@
 <div id="app" class="hidden">
   <header>
     <div class="bar">
-      <div class="logo">U<span>Cut</span></div>
+      <div class="logo">U<span>Clip</span></div>
       <div class="pc" id="pcName"></div>
       <div class="grow"></div>
       <button class="ghost" onclick="load()" title="Neu laden">⟳</button>
+      <button class="onlineOnly" id="selectBtn" onclick="toggleSelect()">☑ Auswählen</button>
       <button class="appOnly onlineOnly" id="offlineBtn" onclick="toggleOffline()">📥 Für unterwegs</button>
       <button class="ghost appOnly" onclick="UCutApp.changePc()">PC wechseln</button>
     </div>
@@ -109,6 +114,16 @@
     <div id="list"></div>
     <div id="clip" class="hidden"></div>
   </main>
+  <div id="selbar" class="selbar hidden">
+    <b id="selCount">0 ausgewählt</b>
+    <div class="grow"></div>
+    <button onclick="selectNewest(10)">Neueste 10</button>
+    <button onclick="selectNewest(20)">Neueste 20</button>
+    <button onclick="selected.clear(); renderList()">Keine</button>
+    <button class="primary appOnly" onclick="loadSelected()">📥 Aufs Tablet laden</button>
+    <button class="primary webOnly" onclick="downloadSelected()">⬇ Herunterladen</button>
+    <button class="ghost" onclick="toggleSelect()">Fertig</button>
+  </div>
 </div>
 <div id="toast" class="toast hidden"></div>
 
@@ -121,6 +136,9 @@ let offline = false;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 document.querySelectorAll(".appOnly").forEach(e => { if (!inApp) e.classList.add("hidden"); });
+document.querySelectorAll(".webOnly").forEach(e => { if (inApp) e.classList.add("hidden"); });
+let selecting = false;
+const selected = new Set();
 
 function toast(msg) {
   const t = $("toast");
@@ -192,11 +210,13 @@ function renderList() {
   if (sort === "funny") shown.sort((a, b) => (b.funny ?? -1) - (a.funny ?? -1));
   else if (sort === "score") shown.sort((a, b) => b.score - a.score);
   else shown.sort((a, b) => new Date(b.date) - new Date(a.date));
+  shownNow = shown;
   $("list").innerHTML = shown.length === 0
     ? '<div class="empty">Keine Clips gefunden.</div>'
     : '<div class="grid">' + shown.map(c => `
-      <div class="card" onclick="location.hash='clip/${c.id}'">
+      <div class="card${selected.has(c.id) ? " sel" : ""}" onclick="cardClick('${c.id}')">
         <div class="thumb">
+          ${selecting ? `<span class="pick">${selected.has(c.id) ? "✓" : ""}</span>` : ""}
           <img loading="lazy" src="/api/clips/${c.id}/thumb" alt="">
           ${c.funny != null ? `<span class="chip fun">😂 ${c.funny}/10</span>` : ""}
           <span class="chip dur">${dur(c.duration)}</span>
@@ -204,6 +224,47 @@ function renderList() {
         </div>
         <div class="meta"><div class="title">${esc(c.title)}</div><div class="sub">${esc(c.game)} · ${date(c.date)}</div></div>
       </div>`).join("") + "</div>";
+  $("selCount").textContent = selected.size + " ausgewählt";
+}
+
+let shownNow = [];
+function cardClick(id) {
+  if (!selecting) { location.hash = "clip/" + id; return; }
+  if (selected.has(id)) selected.delete(id); else selected.add(id);
+  renderList();
+}
+
+function toggleSelect() {
+  selecting = !selecting;
+  $("selbar").classList.toggle("hidden", !selecting);
+  $("selectBtn").textContent = selecting ? "✕ Auswahl beenden" : "☑ Auswählen";
+  renderList();
+}
+
+/** The newest clips (with the filters above: game, search, only not uploaded). */
+function selectNewest(n) {
+  selected.clear();
+  [...shownNow].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, n).forEach(c => selected.add(c.id));
+  renderList();
+  toast(`Die neuesten ${selected.size} sind ausgewählt.`);
+}
+
+function loadSelected() {
+  if (selected.size === 0) { toast("Erst Clips antippen."); return; }
+  UCutApp.syncOffline(JSON.stringify([...selected]));
+}
+
+async function downloadSelected() {
+  if (selected.size === 0) { toast("Erst Clips antippen."); return; }
+  for (const id of selected) {
+    const c = clips.find(x => x.id === id);
+    if (!c) continue;
+    const a = document.createElement("a");
+    a.href = `/api/clips/${id}/video`; a.download = fileName(c.title);
+    document.body.appendChild(a); a.click(); a.remove();
+    await new Promise(r => setTimeout(r, 800));
+  }
+  toast(`${selected.size} Videos werden gespeichert.`);
 }
 
 const dur = s => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
@@ -216,6 +277,7 @@ function route() {
   $("filters").classList.toggle("hidden", !!c);
   $("list").classList.toggle("hidden", !!c);
   $("clip").classList.toggle("hidden", !c);
+  $("selbar").classList.toggle("hidden", !selecting || !!c);
   if (c) renderClip(c); else { $("clip").innerHTML = ""; renderList(); }
 }
 
@@ -331,7 +393,11 @@ async function share(id, key) {
 const gb = b => b >= 1e9
   ? (b / 1e9).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " GB"
   : Math.max(0, Math.round(b / 1e6)).toLocaleString("de-DE") + " MB";
+const newest = n => [...clips].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, n);
 const offlineModes = [
+  { key: "selected", label: "Meine Auswahl (oben „Auswählen“)", pick: () => clips.filter(c => selected.has(c.id)) },
+  { key: "new10", label: "Die neuesten 10", pick: () => newest(10) },
+  { key: "new20", label: "Die neuesten 20", pick: () => newest(20) },
   { key: "notUploaded", label: "Alle noch nicht hochgeladenen", pick: () => clips.filter(c => c.uploaded.length === 0) },
   { key: "top50", label: "Die 50 lustigsten noch nicht hochgeladenen", pick: () => clips.filter(c => c.uploaded.length === 0).sort((a, b) => (b.funny ?? -1) - (a.funny ?? -1)).slice(0, 50) },
   { key: "top20", label: "Die 20 lustigsten noch nicht hochgeladenen", pick: () => clips.filter(c => c.uploaded.length === 0).sort((a, b) => (b.funny ?? -1) - (a.funny ?? -1)).slice(0, 20) },
@@ -347,6 +413,7 @@ function toggleOffline() {
     const list = m.pick();
     return `<option value="${m.key}">${esc(m.label)}: ${list.length} Clips, ${gb(list.reduce((a, c) => a + (c.size || 0), 0))}</option>`;
   }).join("");
+  $("offlineMode").value = selected.size ? "selected" : "new20";
   let info = {};
   try { info = JSON.parse(UCutApp.offlineInfo()); } catch (e) { }
   $("offlineInfo").textContent = info.count
