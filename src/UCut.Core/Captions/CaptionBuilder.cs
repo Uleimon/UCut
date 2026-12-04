@@ -5,6 +5,9 @@ using UCut.Transcription;
 
 namespace UCut.Captions;
 
+/// <summary>Big word shown at the reaction moment (clip seconds).</summary>
+public sealed record TextPunch(double Start, double End, string Text);
+
 /// <summary>One caption shown on screen: a group of words with one of them highlighted.</summary>
 public sealed record CaptionEvent(double Start, double End, IReadOnlyList<string> Words, int HighlightIndex);
 
@@ -14,6 +17,11 @@ public sealed record CaptionEvent(double Start, double End, IReadOnlyList<string
 /// </summary>
 public sealed class CaptionBuilder(CaptionSettings settings)
 {
+    /// <summary>The chosen caption look; "Klassik" takes font, colour and capitals from the settings.</summary>
+    private CaptionStyle Style { get; } = CaptionStyles.Find(settings.Style) is { Name: "Klassik" } k
+        ? k with { Font = settings.Font, Highlight = settings.HighlightColor, Uppercase = settings.Uppercase }
+        : CaptionStyles.Find(settings.Style);
+
     /// <summary>Gaps shorter than this are bridged so the text does not flicker.</summary>
     internal const double BridgeGapSeconds = 0.3;
 
@@ -26,7 +34,8 @@ public sealed class CaptionBuilder(CaptionSettings settings)
         var events = new List<CaptionEvent>();
         foreach (var group in groups)
         {
-            var texts = group.Select(w => settings.Uppercase ? w.Text.ToUpperInvariant() : w.Text).ToList();
+            var upper = Style.Name == "Klassik" ? settings.Uppercase : Style.Uppercase;
+            var texts = group.Select(w => upper ? w.Text.ToUpperInvariant() : w.Text).ToList();
             for (var i = 0; i < group.Count; i++)
             {
                 events.Add(new CaptionEvent(group[i].Start, group[i].End + HoldSeconds, texts, i));
@@ -109,9 +118,11 @@ public sealed class CaptionBuilder(CaptionSettings settings)
         return string.Join(' ', words.Take(best)) + "\\N" + string.Join(' ', words.Skip(best));
     }
 
-    public string BuildAss(Transcript transcript, int videoWidth, int videoHeight, double? verticalPosition = null, string? hook = null)
+    public string BuildAss(Transcript transcript, int videoWidth, int videoHeight, double? verticalPosition = null, string? hook = null, TextPunch? punch = null)
     {
         var ci = CultureInfo.InvariantCulture;
+        var style = Style;
+        var hookStyle = CaptionStyles.FindHook(settings.HookStyle);
         var sb = new StringBuilder();
         sb.AppendLine("[Script Info]");
         sb.AppendLine("ScriptType: v4.00+");
@@ -121,34 +132,59 @@ public sealed class CaptionBuilder(CaptionSettings settings)
         sb.AppendLine();
         sb.AppendLine("[V4+ Styles]");
         sb.AppendLine("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding");
-        var fontSize = (int)Math.Round(settings.FontSize * videoWidth / 910.0);
-        sb.AppendLine(ci, $"Style: Cap,{settings.Font},{fontSize},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,3,5,40,40,0,1");
-        var hookSize = (int)Math.Round(settings.HookFontSize * videoWidth / 910.0);
-        sb.AppendLine(ci, $"Style: Hook,Arial,{hookSize},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,2,5,40,40,0,1");
+        var scale = videoWidth / 910.0;
+        var fontSize = (int)Math.Round(settings.FontSize * scale * style.SizeFactor);
+        sb.AppendLine(ci, $"Style: Cap,{style.Font},{fontSize},{Ass(style.Text)},{Ass(style.Text)},{Ass(style.Outline)},&H64000000,-1,0,0,0,100,100,0,0,1,{Math.Round(style.OutlineWidth * scale)},{Math.Round(style.Shadow * scale)},5,40,40,0,1");
+        var hookSize = (int)Math.Round(settings.HookFontSize * scale * hookStyle.SizeFactor);
+        sb.AppendLine(ci, $"Style: Hook,{hookStyle.Font},{hookSize},{Ass(hookStyle.Text)},{Ass(hookStyle.Text)},{Ass(hookStyle.Outline)},&H64000000,-1,{(hookStyle.Italic ? -1 : 0)},0,0,100,100,0,0,{(hookStyle.Box ? 3 : 1)},{Math.Round(hookStyle.OutlineWidth * scale)},{(hookStyle.Box ? 0 : 2)},5,40,40,0,1");
+        sb.AppendLine(ci, $"Style: Punch,Impact,{(int)Math.Round(settings.FontSize * scale * 2.1)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,{Math.Round(9 * scale)},{Math.Round(4 * scale)},5,40,40,0,1");
         sb.AppendLine();
         sb.AppendLine("[Events]");
         sb.AppendLine("Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text");
 
         var x = videoWidth / 2;
         var y = (int)Math.Round(videoHeight * (verticalPosition ?? settings.VerticalPosition));
-        var highlight = ToAssColor(settings.HighlightColor);
+        var highlight = ToAssColor(style.Highlight);
         if (hook is not null)
         {
             var hookY = (int)Math.Round(videoHeight * settings.HookVerticalPosition);
-            var text = string.Join("\\N", hook.Split("\\N").Select(Escape));
+            var lines = hook.Split("\\N").Select(l => hookStyle.Uppercase ? l.ToUpperInvariant() : l);
+            var text = string.Join("\\N", lines.Select(Escape));
             sb.AppendLine(ci, $"Dialogue: 1,{FormatTime(0)},{FormatTime(settings.HookSeconds)},Hook,,0,0,0,,{{\\pos({x},{hookY})\\fad(0,250)}}{text}");
         }
 
+        var glow = style.Glow > 0 ? $"{{\\blur{style.Glow}}}" : "";
+        var markerBorder = Math.Max(4, (int)Math.Round(fontSize * 0.16));
         foreach (var e in BuildEvents(transcript))
         {
-            var parts = e.Words.Select((w, i) => i == e.HighlightIndex
-                ? $"{{\\c{highlight}\\fscx110\\fscy110}}{Escape(w)}{{\\r}}"
-                : Escape(w));
-            sb.AppendLine(ci, $"Dialogue: 0,{FormatTime(e.Start)},{FormatTime(e.End)},Cap,,0,0,0,,{{\\pos({x},{y})}}{string.Join(' ', parts)}");
+            var keyword = style.Mode == CaptionMode.Keyword ? CaptionStyles.KeywordIndex(e.Words) : -1;
+            var parts = e.Words.Select((w, i) =>
+            {
+                var spoken = i == e.HighlightIndex;
+                return style.Mode switch
+                {
+                    CaptionMode.Spoken when spoken => $"{{\\c{highlight}\\fscx110\\fscy110}}{Escape(w)}{{\\r}}{glow}",
+                    CaptionMode.Keyword when i == keyword => $"{{\\c{highlight}{(spoken ? "\\fscx110\\fscy110" : "")}}}{Escape(w)}{{\\r}}{glow}",
+                    CaptionMode.Keyword when spoken => $"{{\\fscx108\\fscy108}}{Escape(w)}{{\\r}}{glow}",
+                    CaptionMode.Marker when spoken => $"{{\\3c{highlight}\\bord{markerBorder}\\shad0}}{Escape(w)}{{\\r}}{glow}",
+                    _ => Escape(w),
+                };
+            });
+            sb.AppendLine(ci, $"Dialogue: 0,{FormatTime(e.Start)},{FormatTime(e.End)},Cap,,0,0,0,,{{\\pos({x},{y})}}{glow}{string.Join(' ', parts)}");
+        }
+
+        if (punch is not null)
+        {
+            // Big word in the middle that pops in (grows from 60 % to 100 %) and fades out.
+            var py = (int)Math.Round(videoHeight * 0.5);
+            sb.AppendLine(ci, $"Dialogue: 2,{FormatTime(punch.Start)},{FormatTime(punch.End)},Punch,,0,0,0,,{{\\pos({x},{py})\\c{ToAssColor(style.Highlight == "#FFFFFF" ? "#FFE500" : style.Highlight)}\\fscx60\\fscy60\\t(0,150,\\fscx105\\fscy105)\\t(150,250,\\fscx100\\fscy100)\\fad(0,200)}}{Escape(punch.Text.ToUpperInvariant())}");
         }
 
         return sb.ToString();
     }
+
+    /// <summary>#RRGGBB as an ASS colour with full opacity (&amp;H00BBGGRR).</summary>
+    private static string Ass(string hex) => "&H00" + ToAssColor(hex)[2..^1];
 
     internal static string FormatTime(double seconds)
     {

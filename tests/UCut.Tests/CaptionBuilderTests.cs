@@ -93,4 +93,39 @@ public class CaptionBuilderTests
         Assert.Contains("Style: Hook,", ass, StringComparison.Ordinal);
         Assert.Contains("Dialogue: 1,0:00:00.00,0:00:03.50,Hook,,0,0,0,,{\\pos(540,768)\\fad(0,250)}Mit dem Stiefsohn\\Nstimmt was nicht", ass, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Schluesselwort_ist_das_laengste_echte_Wort()
+    {
+        Assert.Equal(3, CaptionStyles.KeywordIndex(["wer", "von", "euch", "Kredit"]));
+        Assert.Equal(-1, CaptionStyles.KeywordIndex(["und", "ich"]));
+    }
+
+    [Theory]
+    [InlineData("Schlüsselwort Grün", "\\c&H14FF39&")]
+    [InlineData("Marker", "\\3c&HFF448E&")]
+    [InlineData("Neon", "\\blur")]
+    public void Untertitel_Stile_landen_in_der_ASS_Datei(string style, string expected)
+    {
+        var ass = new CaptionBuilder(new CaptionSettings { Style = style }).BuildAss(Sample, 1080, 1920);
+        Assert.Contains(expected, ass, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Hook_Box_und_Text_Punch()
+    {
+        var ass = new CaptionBuilder(new CaptionSettings { HookStyle = "Box pink" })
+            .BuildAss(Sample, 1080, 1920, null, "Lachflash", new TextPunch(3, 4.5, "KREDIT"));
+        var hook = ass.Split('\n').First(l => l.StartsWith("Style: Hook", StringComparison.Ordinal)).Split(',');
+        Assert.Equal("3", hook[15].Trim());
+        Assert.Contains("Style: Punch", ass, StringComparison.Ordinal);
+        Assert.Contains("KREDIT", ass, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Unbekannter_Stil_faellt_auf_Klassik_zurueck()
+    {
+        Assert.Equal("Klassik", CaptionStyles.Find("gibtsnicht").Name);
+        Assert.Equal("Klassik", CaptionStyles.FindHook(null).Name);
+    }
 }

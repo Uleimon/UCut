@@ -108,6 +108,15 @@ public sealed class CaptionSettings
     public double HookVerticalPosition { get; set; } = 0.40;
 
     public int HookFontSize { get; set; } = 62;
+
+    /// <summary>Look of the captions (see CaptionStyles): "Klassik" uses Font, HighlightColor and Uppercase from here.</summary>
+    public string Style { get; set; } = "Klassik";
+
+    /// <summary>Look of the hook line (see CaptionStyles.Hooks).</summary>
+    public string HookStyle { get; set; } = "Klassik";
+
+    /// <summary>Text punch: at the reaction moment the word that is shouted appears big in the middle.</summary>
+    public bool TextPunch { get; set; } = true;
 }
 
 /// <summary>Background music and the audio tracks of the finished clip.</summary>
@@ -159,6 +168,9 @@ public sealed class CutSettings
     /// UClip decides per clip; off = never.
     /// </summary>
     public bool ReactionZoom { get; set; } = true;
+
+    /// <summary>Jump zoom: at laughs the picture jumps a bit closer for under a second.</summary>
+    public bool LaughZoom { get; set; } = true;
 }
 
 public sealed class LogoSettings

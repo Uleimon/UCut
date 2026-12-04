@@ -18,7 +18,8 @@ public sealed record RenderJob(
     bool UseCover = true,
     int AudioTracks = 1,
     AudioPlan? Audio = null,
-    ReactionPlan? Reaction = null);
+    ReactionPlan? Reaction = null,
+    IReadOnlyList<(double Start, double End)>? PunchIns = null);
 
 /// <summary>
 /// Background music and how the tracks come out. TrackNames = names of the source tracks (OBS titles).
@@ -58,6 +59,18 @@ public static class RenderCommand
         {
             var n = Next();
             filters.Add(reframe.Filter(current, n));
+            current = n;
+        }
+
+        // Jump zoom: at the laughs the picture jumps 10 % closer for a moment (classic shorts cut).
+        if (job.PunchIns is { Count: > 0 } punchIns)
+        {
+            var ci2 = CultureInfo.InvariantCulture;
+            var when = string.Join('+', punchIns.Select(p => $"between(t,{p.Start.ToString("0.###", ci2)},{p.End.ToString("0.###", ci2)})"));
+            var zw = Even(job.Width * 1.1);
+            var zh = Even(job.Height * 1.1);
+            var n = Next();
+            filters.Add($"{current}split=2[pa][pb];[pb]scale={zw}:{zh},crop={job.Width}:{job.Height},setsar=1[pz];[pa]scale={job.Width}:{job.Height},setsar=1[pn];[pn][pz]overlay=0:0:enable='{when}'{n}");
             current = n;
         }
 

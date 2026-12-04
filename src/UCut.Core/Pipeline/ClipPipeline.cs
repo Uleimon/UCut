@@ -184,38 +184,6 @@ public sealed class ClipPipeline(
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             var tmpOut = Path.Combine(work.FullName, "out.mp4");
 
-            // Word captions and the hook line (title at the top for the first seconds, like big streamers' shorts)
-            string? assName = null;
-            var hook = settings.Captions.HookEnabled ? CaptionBuilder.HookText(text.Title) : null;
-            if (withCaptions || hook is not null)
-            {
-                assName = "captions.ass";
-                var ass = new CaptionBuilder(settings.Captions).BuildAss(withCaptions ? clipTranscript : new Transcript([]), outWidth, outHeight, layout.CaptionY, hook);
-                await File.WriteAllTextAsync(Path.Combine(work.FullName, assName), ass, ct).ConfigureAwait(false);
-                if (hook is not null)
-                {
-                    log($"  Hook-Text oben: {hook.Replace("\\N", " ", StringComparison.Ordinal)}");
-                }
-            }
-
-            // Background music: the song the clip had before, otherwise one from the music folder.
-            string? music = null;
-            if (settings.Audio.MusicEnabled)
-            {
-                music = previous?.Edit?.Music is { Length: > 0 } before && File.Exists(before)
-                    ? before
-                    : BackgroundMusic.Pick(settings.Audio.ResolvedMusicFolder, game.FolderName, TemplateClipWriter.StableSeed(Path.GetFileName(sourceFile)));
-                log(music is null
-                    ? $"  Musik: an, aber keine Lieder in {settings.Audio.ResolvedMusicFolder} (mp3, wav, m4a ...)"
-                    : $"  Musik: {Path.GetFileName(music)} ({settings.Audio.MusicBelowDb:0} dB leiser als Stimme/Spiel)");
-            }
-
-            var audioPlan = new AudioPlan(music, settings.Audio.MusicBelowDb, settings.Audio.Ducking, settings.Audio.KeepSeparateTracks, info.AudioTracks);
-            if (audioPlan.SeparateTracks && (info.AudioTracks.Count > 1 || (music is not null && info.HasAudio)))
-            {
-                log($"  Tonspuren: 1 = Mix (alles), dann {string.Join(", ", info.AudioTracks)}{(music is null ? "" : ", Musik")} einzeln (für Premiere)");
-            }
-
             // Schnittstil: does the reaction zoom fit this clip (a clearly loud moment and a cam at the top)?
             ReactionPlan? reaction = null;
             if (settings.Cut.ReactionZoom && info.HasAudio)
@@ -241,7 +209,70 @@ public sealed class ClipPipeline(
                     : $"  Schnittstil: Reaktions-Zoom bei {reaction.Peak:0.0} s (Cam bildfüllend für {reaction.End - reaction.Start:0.0} s)");
             }
 
-            var job = new RenderJob(Path.GetFullPath(sourceFile), tmpOut, cut, outWidth, outHeight, assName, logoPath, settings.Logo, layout.LogoCenterY, reframe, layout.UseCover, info.AudioTracks.Count, audioPlan, reaction);
+            // Text punch: the word shouted at the reaction moment, big in the middle.
+            TextPunch? punch = null;
+            if (reaction is not null && settings.Captions.TextPunch)
+            {
+                var shouted = clipTranscript.Words
+                    .Where(w => w.Start >= reaction.Peak - 0.5 && w.Start <= reaction.Peak + 1.2)
+                    .Select(w => new string(w.Text.Where(c => char.IsLetterOrDigit(c) || c == '\'').ToArray()))
+                    .Where(w => w.Length > 0)
+                    .Take(2)
+                    .ToList();
+                if (shouted.Count > 0)
+                {
+                    punch = new TextPunch(Math.Max(0, reaction.Peak - 0.1), Math.Min(cut.Duration, reaction.Peak + 1.4), string.Join(' ', shouted));
+                    log($"  Text-Knaller: „{punch.Text}“ groß in der Mitte");
+                }
+            }
+
+            // Word captions and the hook line (title at the top for the first seconds, like big streamers' shorts)
+            string? assName = null;
+            var hook = settings.Captions.HookEnabled ? CaptionBuilder.HookText(text.Title) : null;
+            if (withCaptions || hook is not null || punch is not null)
+            {
+                assName = "captions.ass";
+                var ass = new CaptionBuilder(settings.Captions).BuildAss(withCaptions ? clipTranscript : new Transcript([]), outWidth, outHeight, layout.CaptionY, hook, punch);
+                await File.WriteAllTextAsync(Path.Combine(work.FullName, assName), ass, ct).ConfigureAwait(false);
+                if (hook is not null)
+                {
+                    log($"  Hook-Text oben: {hook.Replace("\\N", " ", StringComparison.Ordinal)}");
+                }
+            }
+
+            // Background music: the song the clip had before, otherwise one from the music folder.
+            string? music = null;
+            if (settings.Audio.MusicEnabled)
+            {
+                music = previous?.Edit?.Music is { Length: > 0 } before && File.Exists(before)
+                    ? before
+                    : BackgroundMusic.Pick(settings.Audio.ResolvedMusicFolder, game.FolderName, TemplateClipWriter.StableSeed(Path.GetFileName(sourceFile)));
+                log(music is null
+                    ? $"  Musik: an, aber keine Lieder in {settings.Audio.ResolvedMusicFolder} (mp3, wav, m4a ...)"
+                    : $"  Musik: {Path.GetFileName(music)} ({settings.Audio.MusicBelowDb:0} dB leiser als Stimme/Spiel)");
+            }
+
+            var audioPlan = new AudioPlan(music, settings.Audio.MusicBelowDb, settings.Audio.Ducking, settings.Audio.KeepSeparateTracks, info.AudioTracks);
+            if (audioPlan.SeparateTracks && (info.AudioTracks.Count > 1 || (music is not null && info.HasAudio)))
+            {
+                log($"  Tonspuren: 1 = Mix (alles), dann {string.Join(", ", info.AudioTracks)}{(music is null ? "" : ", Musik")} einzeln (für Premiere)");
+            }
+
+            // Jump zoom at up to 3 laughs (not at the start where the hook is, not during the reaction zoom).
+            var punchIns = settings.Cut.LaughZoom
+                ? laughs.Moments
+                    .Where(t => t >= settings.Captions.HookSeconds && t < cut.Duration - 0.5)
+                    .Where(t => reaction is null || t < reaction.Start - 0.5 || t > reaction.End + 0.5)
+                    .Take(3)
+                    .Select(t => (Start: t, End: Math.Min(cut.Duration, t + 0.8)))
+                    .ToList()
+                : [];
+            if (punchIns.Count > 0)
+            {
+                log($"  Zoom bei Lachern: {string.Join(", ", punchIns.Select(p => $"{p.Start:0.0} s"))}");
+            }
+
+            var job = new RenderJob(Path.GetFullPath(sourceFile), tmpOut, cut, outWidth, outHeight, assName, logoPath, settings.Logo, layout.LogoCenterY, reframe, layout.UseCover, info.AudioTracks.Count, audioPlan, reaction, punchIns);
             log("  Video wird gerendert ...");
             await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath, RenderCommand.Build(job), work.FullName, ct).ConfigureAwait(false);
             FileRetry.Move(tmpOut, output);
