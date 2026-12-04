@@ -65,6 +65,9 @@
   .card.sel { outline: 3px solid var(--accent); }
   .pick { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; background: rgba(0,0,0,.45); display: grid; place-items: center; font-weight: 800; }
   .card.sel .pick { background: var(--accent); border-color: var(--accent); }
+  body:not(.selecting) .pick { display: none; }
+  .card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .card img { pointer-events: none; -webkit-user-drag: none; }
 </style>
 </head>
 <body>
@@ -215,9 +218,9 @@ function renderList() {
   $("list").innerHTML = shown.length === 0
     ? '<div class="empty">Keine Clips gefunden.</div>'
     : '<div class="grid">' + shown.map(c => `
-      <div class="card${selected.has(c.id) ? " sel" : ""}" onclick="cardClick('${c.id}')">
+      <div class="card${selected.has(c.id) ? " sel" : ""}" data-id="${c.id}" onclick="cardClick('${c.id}')">
         <div class="thumb">
-          ${selecting ? `<span class="pick">${selected.has(c.id) ? "✓" : ""}</span>` : ""}
+          <span class="pick">${selected.has(c.id) ? "✓" : ""}</span>
           <img loading="lazy" src="/api/clips/${c.id}/thumb" alt="">
           ${c.funny != null ? `<span class="chip fun">😂 ${c.funny}/10</span>` : ""}
           <span class="chip dur">${dur(c.duration)}</span>
@@ -230,16 +233,87 @@ function renderList() {
 
 let shownNow = [];
 function cardClick(id) {
+  if (Date.now() < suppressClickUntil) return;
   if (!selecting) { location.hash = "clip/" + id; return; }
-  if (selected.has(id)) selected.delete(id); else selected.add(id);
-  renderList();
+  setPicked(id, !selected.has(id));
+}
+
+/** Marks one card without drawing the whole list again (a finger may be on it). */
+function setPicked(id, on) {
+  if (on) selected.add(id); else selected.delete(id);
+  const card = document.querySelector(`.card[data-id="${id}"]`);
+  if (card) {
+    card.classList.toggle("sel", on);
+    card.querySelector(".pick").textContent = on ? "✓" : "";
+  }
+  $("selCount").textContent = selected.size + " ausgewählt";
 }
 
 function toggleSelect() {
-  selecting = !selecting;
-  $("selbar").classList.toggle("hidden", !selecting);
-  $("selectBtn").textContent = selecting ? "✕ Auswahl beenden" : "☑ Auswählen";
-  renderList();
+  setSelecting(!selecting);
+}
+
+function setSelecting(on) {
+  selecting = on;
+  document.body.classList.toggle("selecting", on);
+  $("selbar").classList.toggle("hidden", !on);
+  $("selectBtn").textContent = on ? "✕ Auswahl beenden" : "☑ Auswählen";
+  $("selCount").textContent = selected.size + " ausgewählt";
+}
+
+// Hold a card: the selection starts with it. Then slide the finger over more cards to mark them
+// (starting on a marked card un-marks instead). Near the top or bottom edge the list scrolls along.
+let suppressClickUntil = 0;
+let press = null;   // { id, x, y, timer }
+let drag = null;    // { mark: true/false, x, y, raf }
+$("list").addEventListener("touchstart", e => {
+  const card = e.target.closest(".card");
+  if (!card || e.touches.length > 1 || offline && !inApp) return;
+  const t = e.touches[0];
+  press = { id: card.dataset.id, x: t.clientX, y: t.clientY };
+  press.timer = setTimeout(() => {
+    if (!press) return;
+    if (!selecting) setSelecting(true);
+    const mark = !selected.has(press.id);
+    drag = { mark, x: press.x, y: press.y };
+    setPicked(press.id, mark);
+    if (navigator.vibrate) navigator.vibrate(25);
+    suppressClickUntil = Date.now() + 600;
+    press = null;
+    autoScroll();
+  }, 450);
+}, { passive: true });
+
+document.addEventListener("touchmove", e => {
+  const t = e.touches[0];
+  if (press && (Math.abs(t.clientX - press.x) > 10 || Math.abs(t.clientY - press.y) > 10)) {
+    clearTimeout(press.timer); press = null;   // the finger scrolls, no long press
+  }
+  if (!drag) return;
+  e.preventDefault();                          // no scrolling while marking
+  drag.x = t.clientX; drag.y = t.clientY;
+  markUnderFinger();
+}, { passive: false });
+
+function endPress() {
+  if (press) { clearTimeout(press.timer); press = null; }
+  if (drag) { cancelAnimationFrame(drag.raf); drag = null; suppressClickUntil = Date.now() + 400; }
+}
+document.addEventListener("touchend", endPress);
+document.addEventListener("touchcancel", endPress);
+document.addEventListener("contextmenu", e => { if (e.target.closest(".card")) e.preventDefault(); });
+
+function markUnderFinger() {
+  const card = document.elementFromPoint(drag.x, drag.y)?.closest(".card");
+  if (card && selected.has(card.dataset.id) !== drag.mark) setPicked(card.dataset.id, drag.mark);
+}
+
+function autoScroll() {
+  if (!drag) return;
+  const edge = 90, h = window.innerHeight;
+  const speed = drag.y < edge + 60 ? -(edge + 60 - drag.y) / 4 : drag.y > h - edge ? (drag.y - (h - edge)) / 4 : 0;
+  if (speed) { window.scrollBy(0, speed); markUnderFinger(); }
+  drag.raf = requestAnimationFrame(autoScroll);
 }
 
 /** The newest clips (with the filters above: game, search, only not uploaded). */
