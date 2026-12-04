@@ -119,6 +119,7 @@
     <div class="grow"></div>
     <button onclick="selectNewest(10)">Neueste 10</button>
     <button onclick="selectNewest(20)">Neueste 20</button>
+    <button onclick="selectNewest(40)">Neueste 40</button>
     <button onclick="selected.clear(); renderList()">Keine</button>
     <button class="primary appOnly" onclick="loadSelected()">📥 Aufs Tablet laden</button>
     <button class="primary webOnly" onclick="downloadSelected()">⬇ Herunterladen</button>
@@ -398,6 +399,7 @@ const offlineModes = [
   { key: "selected", label: "Meine Auswahl (oben „Auswählen“)", pick: () => clips.filter(c => selected.has(c.id)) },
   { key: "new10", label: "Die neuesten 10", pick: () => newest(10) },
   { key: "new20", label: "Die neuesten 20", pick: () => newest(20) },
+  { key: "new40", label: "Die neuesten 40", pick: () => newest(40) },
   { key: "notUploaded", label: "Alle noch nicht hochgeladenen", pick: () => clips.filter(c => c.uploaded.length === 0) },
   { key: "top50", label: "Die 50 lustigsten noch nicht hochgeladenen", pick: () => clips.filter(c => c.uploaded.length === 0).sort((a, b) => (b.funny ?? -1) - (a.funny ?? -1)).slice(0, 50) },
   { key: "top20", label: "Die 20 lustigsten noch nicht hochgeladenen", pick: () => clips.filter(c => c.uploaded.length === 0).sort((a, b) => (b.funny ?? -1) - (a.funny ?? -1)).slice(0, 20) },
@@ -413,7 +415,7 @@ function toggleOffline() {
     const list = m.pick();
     return `<option value="${m.key}">${esc(m.label)}: ${list.length} Clips, ${gb(list.reduce((a, c) => a + (c.size || 0), 0))}</option>`;
   }).join("");
-  $("offlineMode").value = selected.size ? "selected" : "new20";
+  $("offlineMode").value = selected.size ? "selected" : "new40";
   let info = {};
   try { info = JSON.parse(UCutApp.offlineInfo()); } catch (e) { }
   $("offlineInfo").textContent = info.count
