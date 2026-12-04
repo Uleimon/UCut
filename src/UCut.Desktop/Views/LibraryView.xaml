@@ -214,6 +214,41 @@
                     <Grid Height="460" Background="Black" MouseLeftButtonDown="OnPlayerClick" ToolTip="Doppelklick: Vollbild">
                         <MediaElement x:Name="Player" Source="{Binding VideoUri}" LoadedBehavior="Manual" UnloadedBehavior="Stop" Stretch="Uniform" Volume="{Binding Volume, Source={x:Static local:Sound.Current}, Mode=OneWay}"
                                       MediaOpened="OnMediaOpened" MediaEnded="OnMediaEnded"/>
+                        <!-- Handy-Ansicht: where TikTok, Reels and Shorts put their buttons and texts (generic shapes, no app logos) -->
+                        <Grid Width="259" Height="460" HorizontalAlignment="Center" IsHitTestVisible="False"
+                              Visibility="{Binding IsChecked, ElementName=PhoneToggle, Converter={StaticResource BoolToVis}}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="44"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="96"/>
+                            </Grid.RowDefinitions>
+                            <Border Grid.Row="0" Background="#66000000" BorderBrush="#88FFFFFF" BorderThickness="0,0,0,1">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Rectangle Width="44" Height="6" RadiusX="3" RadiusY="3" Fill="#AAFFFFFF" Margin="0,0,10,0"/>
+                                    <Rectangle Width="44" Height="6" RadiusX="3" RadiusY="3" Fill="White"/>
+                                </StackPanel>
+                            </Border>
+                            <StackPanel Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,6">
+                                <Ellipse Width="30" Height="30" Fill="#CCFFFFFF" Stroke="White" StrokeThickness="1.5" Margin="0,0,0,12"/>
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xEB52;" FontSize="24" Foreground="White" HorizontalAlignment="Center"/>
+                                <TextBlock Text="12K" FontSize="9" Foreground="White" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE90A;" FontSize="22" Foreground="White" HorizontalAlignment="Center"/>
+                                <TextBlock Text="345" FontSize="9" Foreground="White" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                                <TextBlock Style="{StaticResource Icon}" Text="&#xE72D;" FontSize="22" Foreground="White" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Teilen" FontSize="9" Foreground="White" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                            <Border Grid.Row="2" Background="#66000000" BorderBrush="#88FFFFFF" BorderThickness="0,1,0,0" Padding="8,6,48,6">
+                                <StackPanel>
+                                    <TextBlock Text="@uleimon" FontSize="11" FontWeight="Bold" Foreground="White"/>
+                                    <TextBlock Text="{Binding Title}" FontSize="10" Foreground="White" TextTrimming="CharacterEllipsis" Margin="0,2,0,4"/>
+                                    <Rectangle Height="5" RadiusX="2" RadiusY="2" Fill="#99FFFFFF" Margin="0,0,30,4"/>
+                                    <Rectangle Height="5" RadiusX="2" RadiusY="2" Fill="#99FFFFFF" Margin="0,0,70,0"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <CheckBox x:Name="PhoneToggle" Content="Handy-Ansicht" Foreground="White" Background="#AA000000" Padding="4,0,6,0"
+                                  HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8"
+                                  ToolTip="Zeigt grau, wo TikTok, Reels und Shorts ihre Knöpfe und Texte hinlegen. Untertitel, Hook und Logo sollten frei bleiben."/>
                         <Button x:Name="PlayButton" Style="{StaticResource IconButton}" Content="&#xE769;" Click="OnPlayPause"
                                 HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="8" Background="#AA000000"/>
                         <Button Style="{StaticResource IconButton}" Content="&#xE740;" Click="OnFullscreen" ToolTip="Vollbild (oder Doppelklick aufs Video)"

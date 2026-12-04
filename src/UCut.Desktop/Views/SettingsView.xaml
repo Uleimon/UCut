@@ -7,6 +7,42 @@
         <Style x:Key="Field" TargetType="TextBlock" BasedOn="{StaticResource Subtle}">
             <Setter Property="Margin" Value="0,8,0,3"/>
         </Style>
+        <Style x:Key="TileItem" TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" CornerRadius="10" Margin="0,0,10,10" BorderThickness="2" BorderBrush="Transparent" Background="{StaticResource Surface2Brush}" Padding="6">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource HoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="StyleTileTemplate">
+            <StackPanel Width="170">
+                <Border Background="#3B4252" CornerRadius="6" Height="62" Padding="6">
+                    <Border Background="{Binding Box}" CornerRadius="4" Padding="6,2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock FontFamily="{Binding Font}" FontSize="15" FontWeight="Bold" FontStyle="{Binding Italic}" Foreground="{Binding Text}"
+                                   TextWrapping="Wrap" TextAlignment="Center">
+                            <TextBlock.Effect>
+                                <DropShadowEffect Color="Black" ShadowDepth="1" BlurRadius="3" Opacity="1"/>
+                            </TextBlock.Effect>
+                            <Run Text="{Binding Before, Mode=OneWay}"/><Run Text="{Binding Word, Mode=OneWay}" Foreground="{Binding Highlight}" Background="{Binding Marker}"/><Run Text="{Binding After, Mode=OneWay}"/>
+                        </TextBlock>
+                    </Border>
+                </Border>
+                <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" Margin="0,5,0,0" Style="{StaticResource Subtle}"/>
+            </StackPanel>
+        </DataTemplate>
     </UserControl.Resources>
     <DockPanel>
         <Border DockPanel.Dock="Bottom" Background="{StaticResource SidebarBrush}" Padding="24,10">
@@ -191,6 +227,21 @@
                         <TextBox Text="{Binding MaxLength}" Width="120" HorizontalAlignment="Left"/>
                         <CheckBox Content="Längere Clips: das Ende behalten (Backtrack, der lustige Moment ist am Schluss)" IsChecked="{Binding KeepEndOfLongClips}" Margin="0,8,0,0"/>
                         <CheckBox Content="Reaktions-Zoom: beim lautesten Moment (Schrei, Jumpscare) Cam 3 Sekunden bildfüllend, UClip entscheidet pro Clip" IsChecked="{Binding ReactionZoom}" Margin="0,8,0,0"/>
+                        <CheckBox Content="Zoom bei Lachern: das Bild springt kurz näher ran (höchstens 3 Mal pro Clip)" IsChecked="{Binding LaughZoom}" Margin="0,8,0,0"/>
+                        <TextBlock Style="{StaticResource Field}" Text="Bildaufteilung für neue Clips (einzelne Clips: Bibliothek, Clip anklicken, „Neu machen“)"/>
+                        <ComboBox ItemsSource="{Binding LayoutNames}" SelectedItem="{Binding Layout}" HorizontalAlignment="Left" MinWidth="360"/>
+                        <TextBlock Style="{StaticResource Field}" Text="Intro vor jedem neuen Clip (Video oder Bild; ein Bild steht 1,5 Sekunden; leer = keins)"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Weg" Command="{Binding ClearPartCommand}" CommandParameter="intro" Margin="6,0,0,0"/>
+                            <Button DockPanel.Dock="Right" Content="Wählen" Command="{Binding PickPartCommand}" CommandParameter="intro" Margin="6,0,0,0"/>
+                            <TextBox Text="{Binding IntroPath}"/>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Field}" Text="Outro nach jedem neuen Clip (z. B. ein Bild „Ganzes Video auf YouTube“)"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Weg" Command="{Binding ClearPartCommand}" CommandParameter="outro" Margin="6,0,0,0"/>
+                            <Button DockPanel.Dock="Right" Content="Wählen" Command="{Binding PickPartCommand}" CommandParameter="outro" Margin="6,0,0,0"/>
+                            <TextBox Text="{Binding OutroPath}"/>
+                        </DockPanel>
                         <CheckBox Content="Uleimon-Logo unter die Cam" IsChecked="{Binding LogoEnabled}" Margin="0,12,0,0"/>
                     </StackPanel>
                 </Border>
@@ -217,14 +268,27 @@
                         <TextBlock Style="{StaticResource H2}" Text="Untertitel"/>
                         <CheckBox Content="Untertitel einbrennen (Wort für Wort)" IsChecked="{Binding CaptionsEnabled}"/>
                         <CheckBox Content="Hook-Text: Titel die ersten 3,5 Sekunden oben unter der Cam" IsChecked="{Binding HookEnabled}" Margin="0,8,0,0"/>
-                        <CheckBox Content="GROSSBUCHSTABEN" IsChecked="{Binding Uppercase}"/>
+                        <CheckBox Content="Text-Knaller: beim Ausraster das gerufene Wort groß in die Mitte" IsChecked="{Binding TextPunch}" Margin="0,8,0,0"/>
+                        <TextBlock Style="{StaticResource Field}" Text="Untertitel-Stil (anklicken; das farbige Wort zeigt, was hervorgehoben wird)"/>
+                        <ListBox ItemsSource="{Binding CaptionStyleTiles}" SelectedValuePath="Name" SelectedValue="{Binding CaptionStyle}"
+                                 ItemContainerStyle="{StaticResource TileItem}" ItemTemplate="{StaticResource StyleTileTemplate}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="PassWheel">
+                            <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                        </ListBox>
+                        <TextBlock Style="{StaticResource Field}" Text="Hook-Stil (der Titel oben in den ersten Sekunden)"/>
+                        <ListBox ItemsSource="{Binding HookStyleTiles}" SelectedValuePath="Name" SelectedValue="{Binding HookStyle}"
+                                 ItemContainerStyle="{StaticResource TileItem}" ItemTemplate="{StaticResource StyleTileTemplate}"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" PreviewMouseWheel="PassWheel">
+                            <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+                        </ListBox>
+                        <CheckBox Content="GROSSBUCHSTABEN (nur beim Stil Klassik)" IsChecked="{Binding Uppercase}"/>
                         <TextBlock Style="{StaticResource Field}" Text="Schriftgröße"/>
                         <TextBox Text="{Binding CaptionSize}" Width="120" HorizontalAlignment="Left"/>
                         <TextBlock Style="{StaticResource Field}" Text="Höhe der Untertitel (Prozent von oben: 50 = Mitte, 75 = unteres Drittel, höchstens 85)"/>
                         <TextBox Text="{Binding CaptionPosition}" Width="120" HorizontalAlignment="Left"/>
                         <TextBlock Style="{StaticResource Field}" Text="Wörter gleichzeitig"/>
                         <TextBox Text="{Binding WordsPerLine}" Width="120" HorizontalAlignment="Left"/>
-                        <TextBlock Style="{StaticResource Field}" Text="Farbe des gesprochenen Worts (#RRGGBB)"/>
+                        <TextBlock Style="{StaticResource Field}" Text="Farbe des gesprochenen Worts beim Stil Klassik (#RRGGBB)"/>
                         <TextBox Text="{Binding HighlightColor}" Width="120" HorizontalAlignment="Left"/>
                     </StackPanel>
                 </Border>

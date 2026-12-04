@@ -19,21 +19,32 @@ public sealed record ReactionPlan(double Peak, double Start, double End, double 
     public string Filter(string camSource, string current, string output, int width, int height)
     {
         var ci = CultureInfo.InvariantCulture;
-        var e = CamEdge.ToString("0.####", ci);
-        var fx = (Face?.X ?? 0.5).ToString("0.###", ci);
-        var bigHeight = (int)Math.Round(width * 4.0 / 3 / 2) * 2;
-        var y = (int)Math.Round(height / 2.0 - (Face?.Y ?? 0.6) * bigHeight);
-        y = Math.Clamp(y, -(int)(bigHeight * 0.25), Math.Max(0, height - bigHeight));
-        return $"{camSource}split=2[ra][rb];"
-               + $"[ra]crop=w='trunc(ih*{e}*3/8)*2':h='trunc(ih*{e}/2)*2':x='max(0,min(iw-ow,iw*{fx}-ow/2))':y=0,scale={width}:{bigHeight},unsharp=5:5:0.4[rbig];"
-               + $"[rb]scale={width}:{height},boxblur=30:2,eq=brightness=-0.15[rbg];"
-               + $"[rbg][rbig]overlay=0:{y},setsar=1[rcam];"
+        return ReactionZoom.CamFill(camSource, "[rcam]", width, height, CamEdge, Face, "r") + ";"
                + $"{current}[rcam]overlay=0:0:enable='between(t,{Start.ToString("0.###", ci)},{End.ToString("0.###", ci)})'{output}";
     }
 }
 
 public static class ReactionZoom
 {
+    /// <summary>
+    /// The cam as the whole picture: a 3:4 cut of the cam strip (top <paramref name="camEdge"/> of the height) around the face,
+    /// as wide as the picture, the face in the middle; above/below a blurred, darker copy of the cam.
+    /// <paramref name="p"/> makes the inner labels unique.
+    /// </summary>
+    public static string CamFill(string source, string output, int width, int height, double camEdge, (double X, double Y)? face, string p)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        var e = camEdge.ToString("0.####", ci);
+        var fx = (face?.X ?? 0.5).ToString("0.###", ci);
+        var bigHeight = (int)Math.Round(width * 4.0 / 3 / 2) * 2;
+        var y = (int)Math.Round(height / 2.0 - (face?.Y ?? 0.6) * bigHeight);
+        y = Math.Clamp(y, -(int)(bigHeight * 0.25), Math.Max(0, height - bigHeight));
+        return $"{source}split=2[{p}a][{p}b];"
+               + $"[{p}a]crop=w='trunc(ih*{e}*3/8)*2':h='trunc(ih*{e}/2)*2':x='max(0,min(iw-ow,iw*{fx}-ow/2))':y=0,scale={width}:{bigHeight},unsharp=5:5:0.4[{p}big];"
+               + $"[{p}b]crop=w=iw:h='trunc(ih*{e}/2)*2':x=0:y=0,scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},boxblur=40:2,eq=brightness=-0.3[{p}bg];"
+               + $"[{p}bg][{p}big]overlay=0:{y},setsar=1{output}";
+    }
+
     /// <summary>
     /// Finds the face in an RGB picture of the cam strip by skin colour (YCbCr range): centre of the skin pixels.
     /// Null when there is too little skin (no person, dark room).

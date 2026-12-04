@@ -15,7 +15,7 @@ Sobald Aitum Vertical einen Clip speichert, passiert Folgendes:
 
 ## Das Programm
 
-`UClip-Setup-0.12.0.exe` installiert UClip (früher UCut) wie ein normales Programm (ohne Admin-Rechte, nach `%LOCALAPPDATA%\Programs\UClip`), mit eigenem Icon im Startmenü und auf dem Desktop. Ein altes UCut entfernt das Setup dabei selbst. Eine neue Version einfach drüber installieren: das Setup schließt UClip, ersetzt den Programmordner komplett und lässt Einstellungen, Konten und Clips in Ruhe (die liegen weiter unter `%APPDATA%\UCut`). Deinstallieren geht über *Einstellungen → Apps*.
+`UClip-Setup-0.13.0.exe` installiert UClip (früher UCut) wie ein normales Programm (ohne Admin-Rechte, nach `%LOCALAPPDATA%\Programs\UClip`), mit eigenem Icon im Startmenü und auf dem Desktop. Ein altes UCut entfernt das Setup dabei selbst. Eine neue Version einfach drüber installieren: das Setup schließt UClip, ersetzt den Programmordner komplett und lässt Einstellungen, Konten und Clips in Ruhe (die liegen weiter unter `%APPDATA%\UCut`). Deinstallieren geht über *Einstellungen → Apps*.
 
 Fehlen ffmpeg oder yt-dlp, lädt UCut sie beim Start selbst nach `%LOCALAPPDATA%\UCut\tools` (einmalig, ohne Admin-Rechte).
 
@@ -49,6 +49,10 @@ UCut prüft dabei jeden Clip:
 - **Hochformat:** bleibt wie es ist.
 - **Instant Clip:** In den Einstellungen getrennt für Aitum Vertical (`whisper.instantWatch`) und für reingeholte Clips (`whisper.instantImport`). Aus = ohne Transkript sofort geschnitten (viel schneller), die Untertitel kommen später über *Untertitel jetzt erstellen* bzw. *Untertitel nachholen* in der Galerie, mit gleichem Schnitt und gleichen Texten.
 - **Spiel:** Ein frischer Clip (jünger als 15 Minuten) bekommt das Spiel, das gerade läuft. Ältere Clips landen in `Unsortiert`, außer du gibst `--game` an.
+
+### Lange Videos
+
+Unter *Clips hinzufügen → Langes Video: Momente finden* gibst du UClip eine ganze Stream-Aufnahme. UClip sucht im Ton nach Lachern und Stellen, die deutlich lauter sind als der Rest, schneidet die besten raus (25 Sekunden davor, 8 danach, gespeichert unter `_Lange-Videos`) und macht daraus normale Clips. Mit einem Wunsch („Stellen, wo ich mich erschrecke“) schaut sich Claude Standbilder der Kandidaten an und nimmt die passenden (braucht den Claude-Schlüssel).
 
 ## Alte Twitch-Clips laden
 
@@ -119,7 +123,8 @@ Die wichtigsten Felder in `settings.json`:
 
 - `watchFolder`, `outputFolder`: Eingang und Ausgang.
 - `whisper.model`: `small` (schneller), `medium` (Standard), `turbo` (genauer, braucht mehr Leistung). `whisper.language`: `de`.
-- `captions`: Schriftart, Größe, Wörter pro Zeile, Farbe, Höhe im Bild.
+- `captions`: Schriftart, Größe, Wörter pro Zeile, Farbe, Höhe im Bild. `captions.style`: Untertitel-Stil (Klassik, Schlüsselwort Grün, Schlüsselwort Rot, Karaoke, Marker, Neon, Gold, Comic, Feuer, Eis, Minimal; bei „Schlüsselwort“ wird das wichtigste Wort der Zeile farbig). `captions.hookStyle`: Klassik, Box weiß, Box pink, Statement, Editorial. `captions.textPunch`: beim Ausraster das gerufene Wort groß in die Mitte.
+- `cut.layout`: Bildaufteilung für neue Clips (`standard`, `camOnly`, `gameOnly`, `camCorner`). `logo.gameTop`: wo bei deinem Layout das Spielbild anfängt (unter Namensleiste und Logo, Standard 0,52). `cut.laughZoom`: kurzer Zoom bei Lachern. `cut.introPath`, `cut.outroPath`: Video oder Bild vor/nach jedem neuen Clip (ein Bild steht 1,5 Sekunden).
 - `cut.maxDeadStartSeconds`: ab wie viel Stille am Anfang geschnitten wird (Standard 0,8 s).
 - `reframe`: was mit Clips passiert, die nicht hochkant sind (siehe oben).
 - `logo.expectedCamEdge`: wo bei deinem Layout die Cam endet (Standard 0,331 = 33 % der Höhe), `logo.camEdgeTolerance`: wie viel Abweichung noch als „passt“ gilt.

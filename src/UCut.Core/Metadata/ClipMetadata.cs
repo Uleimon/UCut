@@ -167,6 +167,9 @@ public sealed class EditInfo
 
     /// <summary>Reaction zoom shown at this clip second (null = style did not fit).</summary>
     public double? ReactionAt { get; set; }
+
+    /// <summary>Bildaufteilung chosen by hand in "Neu machen" (null = as in the settings).</summary>
+    public string? Layout { get; set; }
 }
 
 public sealed class WordInfo

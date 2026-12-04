@@ -8,6 +8,9 @@ public sealed record VideoInfo(int Width, int Height, double DurationSeconds, bo
 {
     /// <summary>One name per audio stream (OBS track title or "Audio 1", "Audio 2", ...).</summary>
     public IReadOnlyList<string> AudioTracks { get; init; } = [];
+
+    /// <summary>Frames per second of the video stream (30 when unknown).</summary>
+    public double FrameRate { get; init; } = 30;
 }
 
 /// <summary>Loudness of the clip over time (momentary loudness in LUFS, one value per 0.1 s).</summary>
@@ -21,7 +24,7 @@ public sealed partial class Ffmpeg(string ffmpegPath, string ffprobePath)
     public async Task<VideoInfo> ProbeAsync(string file, CancellationToken ct = default)
     {
         var r = await ProcessRunner.RunCheckedAsync(ffprobePath,
-            ["-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height:stream_tags=title,handler_name", "-of", "json", file], ct: ct).ConfigureAwait(false);
+            ["-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height,r_frame_rate:stream_tags=title,handler_name", "-of", "json", file], ct: ct).ConfigureAwait(false);
         return ParseProbe(r.StdOut);
     }
 
@@ -30,6 +33,7 @@ public sealed partial class Ffmpeg(string ffmpegPath, string ffprobePath)
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         int w = 0, h = 0;
+        double fps = 30;
         var audioTitles = new List<string>();
         foreach (var s in root.GetProperty("streams").EnumerateArray())
         {
@@ -38,6 +42,11 @@ public sealed partial class Ffmpeg(string ffmpegPath, string ffprobePath)
             {
                 w = s.GetProperty("width").GetInt32();
                 h = s.GetProperty("height").GetInt32();
+                if (s.TryGetProperty("r_frame_rate", out var rate) && rate.GetString() is { } rs && rs.Split('/') is [var num, var den]
+                    && double.TryParse(num, CultureInfo.InvariantCulture, out var n) && double.TryParse(den, CultureInfo.InvariantCulture, out var d) && d > 0 && n / d is > 1 and < 241)
+                {
+                    fps = n / d;
+                }
             }
             else if (type == "audio")
             {
@@ -58,7 +67,7 @@ public sealed partial class Ffmpeg(string ffmpegPath, string ffprobePath)
         }
 
         var duration = double.Parse(root.GetProperty("format").GetProperty("duration").GetString()!, CultureInfo.InvariantCulture);
-        return new VideoInfo(w, h, duration, audioTitles.Count > 0) { AudioTracks = audioTitles };
+        return new VideoInfo(w, h, duration, audioTitles.Count > 0) { AudioTracks = audioTitles, FrameRate = fps };
     }
 
     /// <summary>Extracts 16 kHz mono 16-bit WAV (the format Whisper needs).</summary>

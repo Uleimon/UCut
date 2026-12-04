@@ -41,6 +41,7 @@ internal sealed class RedoViewModel : ObservableObject
         var edit = clip.Metadata.Edit;
         _mode = edit?.Mode is { Length: > 0 } m ? m : "auto";
         _cam = edit?.Cam;
+        Layout = edit?.Layout is { Length: > 0 } l ? l : "settings";
         if (edit is not null)
         {
             foreach (var w in edit.Words)
@@ -63,6 +64,9 @@ internal sealed class RedoViewModel : ObservableObject
     public double FrameHeight { get; private set; } = 360;
     public ImageSource? Frame { get => _frame; private set => Set(ref _frame, value); }
     public string Status { get => _status; set => Set(ref _status, value); }
+
+    /// <summary>Bildaufteilung: "settings" (as in the settings), Standard, CamOnly, GameOnly, CamCorner.</summary>
+    public string Layout { get; set; }
 
     /// <summary>auto, Split, Crop, Blur.</summary>
     public string Mode
@@ -175,6 +179,7 @@ internal sealed class RedoViewModel : ObservableObject
             _ => null,
         },
         Cam = Mode == "Split" ? Cam : null,
+        Layout = Enum.TryParse<ClipLayout>(Layout, out var layout) ? layout : null,
         Words = HasWords ? Words.Select(w => new Word(w.Text.Trim(), w.Start, w.End)).Where(w => w.Text.Length > 0).ToList() : null,
     };
 

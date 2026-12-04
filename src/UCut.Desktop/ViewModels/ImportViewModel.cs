@@ -35,6 +35,14 @@ internal sealed class ImportViewModel : ObservableObject
         RemoveCommand = new RelayCommand(p => { if (p is QueueItem q) { Items.Remove(q); Changed(); } }, _ => !_main.JobRunning);
         ClearCommand = new RelayCommand(_ => { Items.Clear(); Changed(); }, _ => !_main.JobRunning && Items.Count > 0);
         StartCommand = new AsyncCommand(StartAsync, () => Items.Any(i => i.Status != "fertig") && !_main.JobRunning);
+        PickLongVideoCommand = new RelayCommand(_ =>
+        {
+            if (_main.Dialogs.PickFiles("Langes Video wählen", WpfDialogs.VideoFilter, false) is [var file])
+            {
+                LongVideo = file;
+            }
+        });
+        FindMomentsCommand = new AsyncCommand(FindMomentsAsync, () => System.IO.File.Exists(LongVideo.Trim().Trim('"')) && !_main.JobRunning);
     }
 
     public ObservableCollection<QueueItem> Items { get; } = [];
@@ -45,6 +53,41 @@ internal sealed class ImportViewModel : ObservableObject
     public RelayCommand RemoveCommand { get; }
     public RelayCommand ClearCommand { get; }
     public AsyncCommand StartCommand { get; }
+    public RelayCommand PickLongVideoCommand { get; }
+    public AsyncCommand FindMomentsCommand { get; }
+
+    private string _longVideo = "";
+    private string _wish = "";
+    private int _maxMoments = 5;
+
+    public string LongVideo { get => _longVideo; set => Set(ref _longVideo, value ?? ""); }
+    public string Wish { get => _wish; set => Set(ref _wish, value ?? ""); }
+    public int MaxMoments { get => _maxMoments; set => Set(ref _maxMoments, Math.Clamp(value, 1, 30)); }
+
+    private Task FindMomentsAsync()
+    {
+        var video = LongVideo.Trim().Trim('"');
+        var wish = string.IsNullOrWhiteSpace(Wish) ? null : Wish.Trim();
+        var game = string.IsNullOrWhiteSpace(Game) ? null : Game.Trim();
+        var max = MaxMoments;
+        var engine = _main.Engine;
+        return _main.RunJobAsync($"Momente in {System.IO.Path.GetFileName(video)} finden", (progress, ct) =>
+            engine.ClipsFromLongVideoAsync(video, wish, max, game, progress, ct), r =>
+        {
+            if (r.Failed > 0)
+            {
+                _main.Dialogs.Info("UClip", $"{r.Done} Clip(s) fertig, {r.Failed} mit Fehler. Details stehen im Protokoll.");
+            }
+            else if (r.Done > 0 && !r.Cancelled)
+            {
+                _main.Page = "library";
+            }
+            else if (r.Done == 0 && !r.Cancelled)
+            {
+                _main.Dialogs.Info("UClip", "Keine passenden Momente gefunden. Details stehen im Protokoll.");
+            }
+        });
+    }
 
     /// <summary>Empty = automatic (fresh clips: running game, older ones: Unsortiert).</summary>
     public string Game { get => _game; set => Set(ref _game, value ?? ""); }

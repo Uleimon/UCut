@@ -19,7 +19,15 @@ public sealed record RenderJob(
     int AudioTracks = 1,
     AudioPlan? Audio = null,
     ReactionPlan? Reaction = null,
-    IReadOnlyList<(double Start, double End)>? PunchIns = null);
+    IReadOnlyList<(double Start, double End)>? PunchIns = null,
+    LayoutPlan? Layout = null);
+
+/// <summary>Another layout than the recorded one (cam strip 0..CamEdge of the height). No logo or cover box with it.</summary>
+public sealed record LayoutPlan(ClipLayout Layout, double CamEdge, (double X, double Y)? Face)
+{
+    /// <summary>Where the game picture starts (below name plate and logo). 0 = right under the cam.</summary>
+    public double GameTop { get; init; }
+}
 
 /// <summary>
 /// Background music and how the tracks come out. TrackNames = names of the source tracks (OBS titles).
@@ -44,7 +52,7 @@ public static class RenderCommand
             "-i", job.Input,
         };
 
-        var useLogo = job.Logo.Enabled && job.LogoPath is not null;
+        var useLogo = job.Logo.Enabled && job.LogoPath is not null && job.Layout is not { Layout: not ClipLayout.Standard };
         if (useLogo)
         {
             args.AddRange(["-i", job.LogoPath!]);
@@ -62,6 +70,22 @@ public static class RenderCommand
             current = n;
         }
 
+        // Reaction zoom needs the clean picture (without logo/cover) as its source.
+        string? camSource = null;
+        if (job.Reaction is not null)
+        {
+            filters.Add($"{current}split=2[vsrc][vcamsrc]");
+            current = "[vsrc]";
+            camSource = "[vcamsrc]";
+        }
+
+        // Another layout (only cam, only game, cam in the corner).
+        if (job.Layout is { } lp && ClipLayouts.Filter(lp.Layout, current, "[vlay]", job.Width, job.Height, lp.CamEdge, lp.Face, lp.GameTop) is { } layoutFilter)
+        {
+            filters.Add(layoutFilter);
+            current = "[vlay]";
+        }
+
         // Jump zoom: at the laughs the picture jumps 10 % closer for a moment (classic shorts cut).
         if (job.PunchIns is { Count: > 0 } punchIns)
         {
@@ -72,15 +96,6 @@ public static class RenderCommand
             var n = Next();
             filters.Add($"{current}split=2[pa][pb];[pb]scale={zw}:{zh},crop={job.Width}:{job.Height},setsar=1[pz];[pa]scale={job.Width}:{job.Height},setsar=1[pn];[pn][pz]overlay=0:0:enable='{when}'{n}");
             current = n;
-        }
-
-        // Reaction zoom needs the clean picture (without logo/cover) as its source.
-        string? camSource = null;
-        if (job.Reaction is not null)
-        {
-            filters.Add($"{current}split=2[vmain][vcam]");
-            current = "[vmain]";
-            camSource = "[vcam]";
         }
 
         // The cover box belongs to Ulei's vertical layout; reframed clips and clips with another layout have no name plate there.

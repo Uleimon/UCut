@@ -87,6 +87,32 @@ internal sealed class SettingsViewModel : ObservableObject
             }
         });
         InstallCommand = new RelayCommand(p => _ = _main.InstallToolsAsync(p is "ffmpeg", p is "ytdlp"));
+        PickPartCommand = new RelayCommand(p =>
+        {
+            if (_main.Dialogs.PickFiles(p is "intro" ? "Intro wählen" : "Outro wählen",
+                    "Video oder Bild|*.mp4;*.mov;*.mkv;*.webm;*.png;*.jpg;*.jpeg|Alle Dateien|*.*", false) is [var file])
+            {
+                if (p is "intro")
+                {
+                    IntroPath = file;
+                }
+                else
+                {
+                    OutroPath = file;
+                }
+            }
+        });
+        ClearPartCommand = new RelayCommand(p =>
+        {
+            if (p is "intro")
+            {
+                IntroPath = "";
+            }
+            else
+            {
+                OutroPath = "";
+            }
+        });
         TwitchConsoleCommand = new RelayCommand(_ => Shell.Open("https://dev.twitch.tv/console/apps"));
         AnthropicConsoleCommand = new RelayCommand(_ => Shell.Open("https://console.anthropic.com/settings/keys"));
     }
@@ -138,6 +164,8 @@ internal sealed class SettingsViewModel : ObservableObject
     public RelayCommand OpenFileCommand { get; }
     public RelayCommand BrowseCommand { get; }
     public RelayCommand InstallCommand { get; }
+    public RelayCommand PickPartCommand { get; }
+    public RelayCommand ClearPartCommand { get; }
     public RelayCommand TwitchConsoleCommand { get; }
     public RelayCommand AnthropicConsoleCommand { get; }
 
@@ -236,6 +264,27 @@ internal sealed class SettingsViewModel : ObservableObject
     public bool Ducking { get => _s.Audio.Ducking; set { _s.Audio.Ducking = value; OnPropertyChanged(); } }
     public bool KeepSeparateTracks { get => _s.Audio.KeepSeparateTracks; set { _s.Audio.KeepSeparateTracks = value; OnPropertyChanged(); } }
 
+    /// <summary>The caption looks as tiles with a sample line (the keyword in the highlight colour).</summary>
+    public IReadOnlyList<StyleTile> CaptionStyleTiles { get; } = UCut.Captions.CaptionStyles.All.Select(StyleTile.From).ToList();
+
+    public IReadOnlyList<StyleTile> HookStyleTiles { get; } = UCut.Captions.CaptionStyles.Hooks.Select(StyleTile.From).ToList();
+
+    public string CaptionStyle { get => UCut.Captions.CaptionStyles.Find(_s.Captions.Style).Name; set { _s.Captions.Style = value; OnPropertyChanged(); } }
+    public string HookStyle { get => UCut.Captions.CaptionStyles.FindHook(_s.Captions.HookStyle).Name; set { _s.Captions.HookStyle = value; OnPropertyChanged(); } }
+    public bool TextPunch { get => _s.Captions.TextPunch; set { _s.Captions.TextPunch = value; OnPropertyChanged(); } }
+    public bool LaughZoom { get => _s.Cut.LaughZoom; set { _s.Cut.LaughZoom = value; OnPropertyChanged(); } }
+
+    public IReadOnlyList<string> LayoutNames { get; } = ClipLayouts.Names.Select(n => n.Name).ToList();
+
+    public string Layout
+    {
+        get => ClipLayouts.NameOf(_s.Cut.Layout);
+        set { _s.Cut.Layout = ClipLayouts.Names.FirstOrDefault(n => n.Name == value, ClipLayouts.Names[0]).Layout; OnPropertyChanged(); }
+    }
+
+    public string IntroPath { get => _s.Cut.IntroPath; set { _s.Cut.IntroPath = value.Trim().Trim('"'); OnPropertyChanged(); } }
+    public string OutroPath { get => _s.Cut.OutroPath; set { _s.Cut.OutroPath = value.Trim().Trim('"'); OnPropertyChanged(); } }
+
     public bool ReactionZoom { get => _s.Cut.ReactionZoom; set { _s.Cut.ReactionZoom = value; OnPropertyChanged(); } }
 
     public bool KeepEndOfLongClips { get => _s.Cut.KeepEndOfLongClips; set { _s.Cut.KeepEndOfLongClips = value; OnPropertyChanged(); } }
@@ -326,4 +375,33 @@ internal sealed class AuthUi(IDialogs dialogs) : IAuthUi
     public void OpenBrowser(string url) => Shell.Open(url);
 
     public Task<string?> AskAsync(string title, string message) => Task.FromResult(dialogs.Ask(title, message));
+}
+
+/// <summary>A style tile in the settings: name, font, colours and a sample line split around the coloured word.</summary>
+internal sealed record StyleTile(string Name, System.Windows.Media.FontFamily Font, System.Windows.Media.Brush Text, System.Windows.Media.Brush Highlight,
+                                 System.Windows.Media.Brush Outline, System.Windows.Media.Brush? Box, System.Windows.Media.Brush? Marker, string Before, string Word, string After,
+                                 System.Windows.FontStyle Italic)
+{
+    private static System.Windows.Media.SolidColorBrush B(string hex)
+    {
+        var brush = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
+    }
+
+    public static StyleTile From(UCut.Captions.CaptionStyle s)
+    {
+        string U(string t) => s.Uppercase ? t.ToUpperInvariant() : t;
+        var marker = s.Mode == UCut.Captions.CaptionMode.Marker;
+        var plain = s.Mode == UCut.Captions.CaptionMode.Plain;
+        return new StyleTile(s.Name, new System.Windows.Media.FontFamily(s.Font), B(s.Text), plain ? B(s.Text) : marker ? B(s.Text) : B(s.Highlight), B(s.Outline),
+            null, marker ? B(s.Highlight) : null, U("Wer hat noch "), U("Kredit"), U("?"), System.Windows.FontStyles.Normal);
+    }
+
+    public static StyleTile From(UCut.Captions.HookStyle h)
+    {
+        var text = h.Uppercase ? "LACHFLASH IM STREAM" : "Lachflash im Stream";
+        return new StyleTile(h.Name, new System.Windows.Media.FontFamily(h.Font), B(h.Text), B(h.Text), B(h.Outline), h.Box ? B(h.Outline) : null, null,
+            text, "", "", h.Italic ? System.Windows.FontStyles.Italic : System.Windows.FontStyles.Normal);
+    }
 }

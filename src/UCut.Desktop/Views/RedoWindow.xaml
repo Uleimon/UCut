@@ -41,6 +41,14 @@
                         <RadioButton Style="{StaticResource FilterChip}" GroupName="mode" Content="Ohne Cam" IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=Crop}"/>
                         <RadioButton Style="{StaticResource FilterChip}" GroupName="mode" Content="Unscharfer Rand" IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=Blur}"/>
                     </WrapPanel>
+                    <TextBlock Style="{StaticResource Subtle}" Text="Bildaufteilung" Margin="0,0,0,4"/>
+                    <WrapPanel Margin="0,0,0,8">
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="layout" Content="Wie in den Einstellungen" IsChecked="{Binding Layout, Converter={StaticResource Eq}, ConverterParameter=settings}"/>
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="layout" Content="Cam oben, Spiel unten" IsChecked="{Binding Layout, Converter={StaticResource Eq}, ConverterParameter=Standard}"/>
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="layout" Content="Nur Cam" IsChecked="{Binding Layout, Converter={StaticResource Eq}, ConverterParameter=CamOnly}"/>
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="layout" Content="Nur Spiel" IsChecked="{Binding Layout, Converter={StaticResource Eq}, ConverterParameter=GameOnly}"/>
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="layout" Content="Cam in der Ecke" IsChecked="{Binding Layout, Converter={StaticResource Eq}, ConverterParameter=CamCorner}"/>
+                    </WrapPanel>
                     <TextBlock Style="{StaticResource Hint}" Text="{Binding CamHint}" TextWrapping="Wrap" MaxWidth="640" Margin="0,0,0,8"/>
                     <Grid Width="{Binding FrameWidth}" Height="{Binding FrameHeight}" Background="Black" HorizontalAlignment="Left"
                           Visibility="{Binding IsLandscape, Converter={StaticResource BoolToVis}}">

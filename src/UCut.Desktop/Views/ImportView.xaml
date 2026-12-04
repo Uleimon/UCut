@@ -26,6 +26,28 @@
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE768;" Style="{StaticResource Icon}" Foreground="White" Margin="0,0,8,0"/><TextBlock Text="Fertig machen" Foreground="White"/></StackPanel>
                 </Button>
             </WrapPanel>
+            <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource H2}" Text="Langes Video: Momente finden"/>
+                    <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Text="Für ganze Stream-Aufnahmen. UClip sucht im Ton nach Lachern und Ausrastern, schneidet die besten Stellen raus (25 Sekunden davor, 8 danach) und macht daraus normale Clips. Mit Wunsch schaut Claude sich die Stellen an und nimmt die passenden."/>
+                    <DockPanel Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Content="Video wählen …" Command="{Binding PickLongVideoCommand}" Margin="8,0,0,0"/>
+                        <TextBox Text="{Binding LongVideo, UpdateSourceTrigger=PropertyChanged}" ToolTip="Pfad zur langen Aufnahme (MP4, MKV, MOV)"/>
+                    </DockPanel>
+                    <TextBlock Style="{StaticResource Subtle}" Text="Was soll ich suchen? (frei lassen = die lustigsten und lautesten Stellen; Wunsch braucht den Claude-Schlüssel)" Margin="0,0,0,3"/>
+                    <TextBox Text="{Binding Wish, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,8"
+                             ToolTip="Zum Beispiel: Stellen, wo ich mich erschrecke · Autounfälle · wenn wir uns gegenseitig verarschen"/>
+                    <WrapPanel>
+                        <TextBlock Text="Höchstens" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBox Text="{Binding MaxMoments}" Width="50" Margin="0,0,8,0"/>
+                        <TextBlock Text="Clips" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                        <Button Style="{StaticResource Primary}" Command="{Binding FindMomentsCommand}">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE721;" Style="{StaticResource Icon}" Foreground="White" Margin="0,0,8,0"/><TextBlock Text="Momente finden und Clips machen" Foreground="White"/></StackPanel>
+                        </Button>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
         </StackPanel>
         <Grid>
             <Border Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" BorderBrush="{StaticResource LineBrush}" BorderThickness="2" CornerRadius="16">

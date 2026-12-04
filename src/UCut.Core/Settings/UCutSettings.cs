@@ -171,6 +171,15 @@ public sealed class CutSettings
 
     /// <summary>Jump zoom: at laughs the picture jumps a bit closer for under a second.</summary>
     public bool LaughZoom { get; set; } = true;
+
+    /// <summary>Bildaufteilung for new clips (cam on top as recorded, only cam, only game, cam in the corner).</summary>
+    public UCut.Editing.ClipLayout Layout { get; set; } = UCut.Editing.ClipLayout.Standard;
+
+    /// <summary>Video or picture put before every new clip (empty = none). A picture shows for 1.5 s.</summary>
+    public string IntroPath { get; set; } = "";
+
+    /// <summary>Video or picture put after every new clip, e.g. "Ganzes Video auf YouTube" (empty = none).</summary>
+    public string OutroPath { get; set; } = "";
 }
 
 public sealed class LogoSettings
@@ -195,6 +204,12 @@ public sealed class LogoSettings
     /// Every clip is checked against it: if the clip's cam edge is elsewhere, the logo moves to the real edge and nothing is painted over.
     /// </summary>
     public double ExpectedCamEdge { get; set; } = 0.331;
+
+    /// <summary>
+    /// Where the game picture starts in Ulei's upright layout (below the name plate and the logo), as a fraction of the height.
+    /// Used by the layouts "Nur Spiel" and "Cam in der Ecke".
+    /// </summary>
+    public double GameTop { get; set; } = 0.52;
 
     public double CamEdgeTolerance { get; set; } = 0.03;
 

@@ -41,6 +41,9 @@ public sealed record ProcessOptions
     /// <summary>No transcript now (Instant Clip off): faster, the clip is marked so the subtitles can follow later.</summary>
     public bool SkipTranscript { get; init; }
 
+    /// <summary>Bildaufteilung for this clip. Null = as in the settings.</summary>
+    public ClipLayout? Layout { get; init; }
+
     /// <summary>No word captions burnt in ("Untertitel entfernen"); the words stay in the info file for the title.</summary>
     public bool NoCaptions { get; init; }
 }
@@ -184,19 +187,43 @@ public sealed class ClipPipeline(
             Directory.CreateDirectory(Path.GetDirectoryName(output)!);
             var tmpOut = Path.Combine(work.FullName, "out.mp4");
 
+            // No edge found in an upright clip: it is Ulei's Aitum layout (cam on top) as set in the logo settings.
+            var camEdge = layout.CamEdge ?? (reframe is null && info.Height > info.Width ? settings.Logo.ExpectedCamEdge : null);
+
+            // Bildaufteilung: only cam, only game or cam in the corner (needs the cam strip at the top).
+            var clipLayout = options?.Layout ?? settings.Cut.Layout;
+            LayoutPlan? layoutPlan = null;
+            if (clipLayout != ClipLayout.Standard)
+            {
+                if (camEdge is { } edge)
+                {
+                    var face = clipLayout == ClipLayout.CamOnly
+                        ? await FindFaceAsync(sourceFile, cut, reframe, edge, [cut.Duration * 0.2, cut.Duration * 0.5, cut.Duration * 0.8], outWidth, outHeight, ct).ConfigureAwait(false)
+                        : null;
+                    // Ulei's layout (edge as expected): the game starts below name plate and logo; otherwise right under the cam.
+                    var gameTop = Math.Abs(edge - settings.Logo.ExpectedCamEdge) < 0.03 ? settings.Logo.GameTop : edge + 0.02;
+                    layoutPlan = new LayoutPlan(clipLayout, edge, face) { GameTop = gameTop };
+                    log($"  Bildaufteilung: {ClipLayouts.NameOf(clipLayout)}");
+                }
+                else
+                {
+                    log($"  Bildaufteilung „{ClipLayouts.NameOf(clipLayout)}“ geht nur, wenn die Cam oben ist; dieser Clip bleibt wie aufgenommen");
+                    clipLayout = ClipLayout.Standard;
+                }
+            }
+
             // Schnittstil: does the reaction zoom fit this clip (a clearly loud moment and a cam at the top)?
             ReactionPlan? reaction = null;
-            if (settings.Cut.ReactionZoom && info.HasAudio)
+            if (settings.Cut.ReactionZoom && info.HasAudio && clipLayout != ClipLayout.CamOnly)
             {
                 try
                 {
                     var pcm = await ffmpeg.ReadPcmAsync(sourceFile, cut.Start, cut.Duration, 8000, info.AudioTracks.Count, ct).ConfigureAwait(false);
-                    // No edge found in an upright clip: it is Ulei's Aitum layout (cam on top) as set in the logo settings.
-                    var camEdge = layout.CamEdge ?? (reframe is null && info.Height > info.Width ? settings.Logo.ExpectedCamEdge : null);
                     reaction = ReactionZoom.Plan(pcm, 8000, cut.Duration, camEdge);
                     if (reaction is not null)
                     {
-                        reaction = reaction with { Face = await FindFaceAsync(sourceFile, cut, reframe, reaction, outWidth, outHeight, ct).ConfigureAwait(false) };
+                        var face = await FindFaceAsync(sourceFile, cut, reframe, reaction.CamEdge, [reaction.Peak - 1.0, reaction.Peak + 0.3, reaction.Peak + 1.5], outWidth, outHeight, ct).ConfigureAwait(false);
+                        reaction = reaction with { Face = face };
                     }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -232,7 +259,7 @@ public sealed class ClipPipeline(
             if (withCaptions || hook is not null || punch is not null)
             {
                 assName = "captions.ass";
-                var ass = new CaptionBuilder(settings.Captions).BuildAss(withCaptions ? clipTranscript : new Transcript([]), outWidth, outHeight, layout.CaptionY, hook, punch);
+                var ass = new CaptionBuilder(settings.Captions).BuildAss(withCaptions ? clipTranscript : new Transcript([]), outWidth, outHeight, layoutPlan is null ? layout.CaptionY : null, hook, punch);
                 await File.WriteAllTextAsync(Path.Combine(work.FullName, assName), ass, ct).ConfigureAwait(false);
                 if (hook is not null)
                 {
@@ -272,9 +299,23 @@ public sealed class ClipPipeline(
                 log($"  Zoom bei Lachern: {string.Join(", ", punchIns.Select(p => $"{p.Start:0.0} s"))}");
             }
 
-            var job = new RenderJob(Path.GetFullPath(sourceFile), tmpOut, cut, outWidth, outHeight, assName, logoPath, settings.Logo, layout.LogoCenterY, reframe, layout.UseCover, info.AudioTracks.Count, audioPlan, reaction, punchIns);
+            var job = new RenderJob(Path.GetFullPath(sourceFile), tmpOut, cut, outWidth, outHeight, assName, logoPath, settings.Logo, layout.LogoCenterY, reframe, layout.UseCover, info.AudioTracks.Count, audioPlan, reaction, punchIns, layoutPlan);
             log("  Video wird gerendert ...");
             await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath, RenderCommand.Build(job), work.FullName, ct).ConfigureAwait(false);
+
+            // Intro/outro around the clip (second run, so cut, captions and zooms keep their clip times).
+            var intro = await PartAsync(settings.Cut.IntroPath, "Intro", ct).ConfigureAwait(false);
+            var outro = await PartAsync(settings.Cut.OutroPath, "Outro", ct).ConfigureAwait(false);
+            if (intro is not null || outro is not null)
+            {
+                var rendered = await ffmpeg.ProbeAsync(tmpOut, ct).ConfigureAwait(false);
+                var withParts = Path.Combine(work.FullName, "out-intro-outro.mp4");
+                log($"  {(intro is null ? "" : $"Intro ({Path.GetFileName(intro.Path)}) ")}{(intro is not null && outro is not null ? "und " : "")}{(outro is null ? "" : $"Outro ({Path.GetFileName(outro.Path)}) ")}wird angehängt ...");
+                await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath,
+                    IntroOutro.Build(tmpOut, outWidth, outHeight, info.FrameRate, rendered.AudioTracks.Count, intro, outro, withParts), work.FullName, ct).ConfigureAwait(false);
+                tmpOut = withParts;
+            }
+
             FileRetry.Move(tmpOut, output);
             foreach (var stale in new[] { ".thumb.jpg", ".youtube.jpg" })
             {
@@ -309,6 +350,7 @@ public sealed class ClipPipeline(
                 NoCaptions = options is { NoCaptions: true },
                 Music = music,
                 ReactionAt = reaction?.Peak,
+                Layout = options?.Layout?.ToString(),
             };
             if (previous is not null)
             {
@@ -462,8 +504,31 @@ public sealed class ClipPipeline(
         m.YouTube.Title, m.TikTok.Caption, m.YouTube.Title, m.YouTube.Description, m.YouTube.Tags.Select(t => "#" + t).ToList(),
         m.Funniness?.Score, m.Funniness?.Reason, m.TextSource);
 
-    /// <summary>Face position in the cam strip around the reaction (average of 3 pictures), so the zoom is centred on it.</summary>
-    private async Task<(double X, double Y)?> FindFaceAsync(string video, CutPlan cut, ReframePlan? reframe, ReactionPlan reaction, int outWidth, int outHeight, CancellationToken ct)
+    /// <summary>Intro/outro file from the settings, or null (not set, or missing: then a note in the log).</summary>
+    private async Task<ClipPart?> PartAsync(string path, string what, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        if (!File.Exists(path))
+        {
+            log($"  {what} nicht gefunden: {path} (Clip wird ohne gemacht)");
+            return null;
+        }
+
+        if (IntroOutro.IsPicture(path))
+        {
+            return new ClipPart(path, true, false, IntroOutro.PictureSeconds);
+        }
+
+        var partInfo = await ffmpeg.ProbeAsync(path, ct).ConfigureAwait(false);
+        return new ClipPart(path, false, partInfo.HasAudio, partInfo.DurationSeconds);
+    }
+
+    /// <summary>Face position in the cam strip (average of 3 pictures at these clip seconds), so a zoom on the cam is centred on it.</summary>
+    private async Task<(double X, double Y)?> FindFaceAsync(string video, CutPlan cut, ReframePlan? reframe, double camEdge, double[] clipSeconds, int outWidth, int outHeight, CancellationToken ct)
     {
         if (reframe is not null)
         {
@@ -471,14 +536,14 @@ public sealed class ClipPipeline(
         }
 
         var found = new List<(double X, double Y)>();
-        foreach (var dt in new[] { -1.0, 0.3, 1.5 })
+        foreach (var t in clipSeconds)
         {
             try
             {
-                var at = cut.Start + Math.Clamp(reaction.Peak + dt, 0, cut.Duration - 0.1);
+                var at = cut.Start + Math.Clamp(t, 0, cut.Duration - 0.1);
                 const int w = 160;
-                var h = Math.Max(8, (int)Math.Round(w * (double)outHeight / outWidth * reaction.CamEdge));
-                var (px, _, _) = await ffmpeg.GrabFrameAsync(video, at, w, h, "rgb24", $"crop=iw:trunc(ih*{reaction.CamEdge.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}):0:0", ct).ConfigureAwait(false);
+                var h = Math.Max(8, (int)Math.Round(w * (double)outHeight / outWidth * camEdge));
+                var (px, _, _) = await ffmpeg.GrabFrameAsync(video, at, w, h, "rgb24", $"crop=iw:trunc(ih*{camEdge.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}):0:0", ct).ConfigureAwait(false);
                 if (ReactionZoom.FindFace(px, w, h) is { } f)
                 {
                     found.Add(f);
@@ -492,12 +557,12 @@ public sealed class ClipPipeline(
 
         if (found.Count == 0)
         {
-            log("  Reaktions-Zoom: kein Gesicht gefunden, Cam wird mittig gezeigt");
+            log("  Cam-Zoom: kein Gesicht gefunden, Cam wird mittig gezeigt");
             return null;
         }
 
         var face = (found.Average(f => f.X), found.Average(f => f.Y));
-        log($"  Reaktions-Zoom: Gesicht bei {face.Item1:P0} / {face.Item2:P0} der Cam, Zoom wird darauf ausgerichtet");
+        log($"  Cam-Zoom: Gesicht bei {face.Item1:P0} / {face.Item2:P0} der Cam, Zoom wird darauf ausgerichtet");
         return face;
     }
 

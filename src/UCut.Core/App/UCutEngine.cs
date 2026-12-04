@@ -167,6 +167,124 @@ public sealed class UCutEngine : IDisposable
     }
 
     /// <summary>
+    /// Long video (stream recording, VOD): finds the best moments by sound (laughs, screams), optionally lets Claude pick
+    /// the ones that fit <paramref name="wish"/>, cuts each out (kept in "_Lange-Videos") and makes a normal clip from it.
+    /// </summary>
+    public async Task<BatchResult> ClipsFromLongVideoAsync(string video, string? wish, int max, string? gameOverride, IProgress<BatchProgress>? progress = null, CancellationToken ct = default)
+    {
+        max = Math.Clamp(max, 1, 30);
+        var info = await Ffmpeg.ProbeAsync(video, ct).ConfigureAwait(false);
+        if (!info.HasAudio)
+        {
+            throw new InvalidDataException("Das Video hat keinen Ton. Momente findet UClip über Lachen und laute Stellen.");
+        }
+
+        Log.Write($"Langes Video: {Path.GetFileName(video)} ({TimeSpan.FromSeconds(info.DurationSeconds):h\\:mm\\:ss}), Ton wird nach Lachern und lauten Stellen durchsucht ...");
+        const double chunk = 600;
+        const int rate = 8000;
+        var raw = new List<Moment>();
+        var chunks = (int)Math.Ceiling(info.DurationSeconds / chunk);
+        for (var i = 0; i < chunks; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            progress?.Report(new BatchProgress(i, chunks + max, $"Ton durchsuchen {i * 10}-{Math.Min(info.DurationSeconds / 60, (i + 1) * 10):0} min"));
+            var pcm = await Ffmpeg.ReadPcmAsync(video, i * chunk, Math.Min(chunk, info.DurationSeconds - i * chunk), rate, info.AudioTracks.Count, ct).ConfigureAwait(false);
+            raw.AddRange(MomentFinder.Scan(pcm, rate, i * chunk));
+        }
+
+        var useClaude = !string.IsNullOrWhiteSpace(wish) && ClaudeClipWriter.IsAvailable;
+        if (!string.IsNullOrWhiteSpace(wish) && !useClaude)
+        {
+            Log.Write("Wunsch wird ignoriert: dafür braucht UClip den Claude-Schlüssel (Einstellungen). Es werden die lautesten/lustigsten Stellen genommen.");
+        }
+
+        var moments = MomentFinder.Pick(raw, info.DurationSeconds, useClaude ? Math.Min(20, max * 3) : max);
+        Log.Write($"{moments.Count} Kandidaten gefunden.");
+        var game = await ClipImport.ChooseGameAsync(video, gameOverride, Settings.Games, Games, DateTime.Now, GameAround).ConfigureAwait(false);
+        var folder = Path.Combine(Settings.OutputFolder, "_Lange-Videos", Path.GetFileNameWithoutExtension(video));
+        Directory.CreateDirectory(folder);
+
+        if (useClaude && moments.Count > 0)
+        {
+            try
+            {
+                var frames = new List<IReadOnlyList<string>>();
+                for (var i = 0; i < moments.Count; i++)
+                {
+                    var f = Directory.CreateDirectory(Path.Combine(folder, ".bilder", i.ToString(System.Globalization.CultureInfo.InvariantCulture))).FullName;
+                    frames.Add(await Ffmpeg.ExtractFramesAsync(video, Math.Max(0, moments[i].Peak - 6), 9, 3, f, 384, ct).ConfigureAwait(false));
+                }
+
+                var picks = await new ClaudeMomentPicker(Settings.Writer.Model).RankAsync(wish!.Trim(), game.FolderName, moments, frames, max, ct).ConfigureAwait(false);
+                foreach (var (id, reason) in picks)
+                {
+                    Log.Write($"  Claude nimmt Moment bei {TimeSpan.FromSeconds(moments[id].Peak):h\\:mm\\:ss}: {reason}");
+                }
+
+                moments = picks.Take(max).Select(p => moments[p.Id]).OrderBy(m => m.Start).ToList();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.Write($"Claude konnte nicht auswählen ({ex.Message}), es werden die stärksten Stellen genommen.");
+                moments = MomentFinder.Pick(moments, info.DurationSeconds, max);
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(Path.Combine(folder, ".bilder"), true);
+                }
+                catch (IOException)
+                {
+                    // only stills
+                }
+            }
+        }
+
+        var done = 0;
+        var failed = 0;
+        for (var i = 0; i < moments.Count; i++)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                break;
+            }
+
+            var m = moments[i];
+            var name = $"moment-{i + 1:00}_{TimeSpan.FromSeconds(m.Peak):h\\hmm\\mss\\s}.mp4";
+            progress?.Report(new BatchProgress(chunks + i, chunks + moments.Count, name));
+            try
+            {
+                var part = Path.Combine(folder, name);
+                var ci = System.Globalization.CultureInfo.InvariantCulture;
+                await ProcessRunner.RunCheckedAsync(Ffmpeg.FfmpegPath,
+                    ["-v", "error", "-y", "-ss", m.Start.ToString("0.###", ci), "-t", (m.End - m.Start).ToString("0.###", ci), "-i", video,
+                     "-map", "0:v:0", "-map", "0:a?", "-c", "copy", "-avoid_negative_ts", "make_zero", part], ct: ct).ConfigureAwait(false);
+                Log.Write($"Moment {i + 1}: {TimeSpan.FromSeconds(m.Start):h\\:mm\\:ss} bis {TimeSpan.FromSeconds(m.End):h\\:mm\\:ss} ({m.Why})");
+                var finished = await Pipeline.ProcessAsync(part, game, null, Instant(Settings.Whisper.InstantImport), ct).ConfigureAwait(false);
+                ClipFinished?.Invoke(finished);
+                done++;
+            }
+            catch (Exception ex) when (IsClipError(ex, ct))
+            {
+                failed++;
+                Log.Write($"Moment {i + 1} ging nicht: {ex.Message}");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+        }
+
+        if (moments.Count == 0)
+        {
+            Log.Write("Keine passenden Momente gefunden (kein Lachen und nichts, was deutlich lauter ist als der Rest).");
+        }
+
+        return Finish(done, failed, moments.Count, ct, progress);
+    }
+
+    /// <summary>
     /// Videos in the Aitum folder since <see cref="UCutSettings.WatchSince"/> that have no finished clip yet, oldest first.
     /// </summary>
     public IReadOnlyList<string> MissedAitumClips()
@@ -489,6 +607,7 @@ public sealed class UCutEngine : IDisposable
             Cam = mode == UCut.Editing.ReframeMode.Split ? edit.Cam : null,
             Words = edit.Words.Count > 0 ? edit.Words.Select(w => new Word(w.Text, w.Start, w.End)).ToList() : null,
             NoCaptions = edit.NoCaptions,
+            Layout = Enum.TryParse<UCut.Editing.ClipLayout>(edit.Layout, out var l) ? l : null,
         };
     }
 
