@@ -34,6 +34,27 @@ public sealed class TabletServer(Func<UCutSettings> settings, TimeProvider? time
     public const string CookieName = "ucut";
     public const int DiscoveryPort = 53791;
 
+    private readonly SemaphoreSlim _tagLock = new(1, 1);
+
+    /// <summary>Writes title and hashtags into the video (one at a time); on an error the video keeps its old tags.</summary>
+    private async Task WriteTagsAsync(UCut.Library.LibraryClip c, CancellationToken ct)
+    {
+        await _tagLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await UCut.Metadata.VideoTags.WriteAsync(settings().FfmpegPath, c.VideoPath, c.Metadata, ct).ConfigureAwait(false);
+            c.Save();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine(ex.Message);
+        }
+        finally
+        {
+            _tagLock.Release();
+        }
+    }
+
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private WebApplication? _app;
     private TabletDiscovery? _discovery;
@@ -172,8 +193,21 @@ public sealed class TabletServer(Func<UCutSettings> settings, TimeProvider? time
         });
 
         app.MapGet("/api/clips", () => Clips().Select(ToDto));
-        app.MapGet("/api/clips/{id}/video", (string id) =>
-            Find(id) is { } c ? Results.File(c.VideoPath, "video/mp4", Path.GetFileName(c.VideoPath), enableRangeProcessing: true) : Results.NotFound());
+        app.MapGet("/api/clips/{id}/video", async (string id, CancellationToken ct) =>
+        {
+            if (Find(id) is not { } c)
+            {
+                return Results.NotFound();
+            }
+
+            // Title and hashtags inside the file before it goes to the tablet (older clips may not have them yet).
+            if (!c.Metadata.TagsInVideo)
+            {
+                await WriteTagsAsync(c, ct).ConfigureAwait(false);
+            }
+
+            return Results.File(c.VideoPath, "video/mp4", Path.GetFileName(c.VideoPath), enableRangeProcessing: true);
+        });
         app.MapGet("/api/clips/{id}/thumb", async (string id, CancellationToken ct) =>
         {
             if (Find(id) is not { } c)
@@ -184,7 +218,7 @@ public sealed class TabletServer(Func<UCutSettings> settings, TimeProvider? time
             var thumb = File.Exists(c.ThumbnailPath) ? c.ThumbnailPath : await ClipLibrary.EnsureThumbnailAsync(c, settings().FfmpegPath, ct).ConfigureAwait(false);
             return thumb is not null && File.Exists(thumb) ? Results.File(thumb, "image/jpeg") : Results.NotFound();
         });
-        app.MapPut("/api/clips/{id}/texts", (string id, TabletTexts t) =>
+        app.MapPut("/api/clips/{id}/texts", async (string id, TabletTexts t, CancellationToken ct) =>
         {
             if (Find(id) is not { } c)
             {
@@ -202,18 +236,8 @@ public sealed class TabletServer(Func<UCutSettings> settings, TimeProvider? time
 
             m.Instagram.Caption = t.InstagramCaption ?? m.Instagram.Caption;
             c.Save();
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    await UCut.Metadata.VideoTags.WriteAsync(settings().FfmpegPath, c.VideoPath, m).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                {
-                    // the texts are saved in the info file; the video keeps its old tags until the next save
-                    System.Diagnostics.Debug.WriteLine(ex.Message);
-                }
-            });
+            // Before answering: the tablet shares the video right after saving, it must already carry the new title and hashtags.
+            await WriteTagsAsync(c, ct).ConfigureAwait(false);
             ClipsChanged?.Invoke();
             return Results.Ok(ToDto(c));
         });
