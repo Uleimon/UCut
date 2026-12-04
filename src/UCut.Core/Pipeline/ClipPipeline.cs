@@ -226,6 +226,10 @@ public sealed class ClipPipeline(
                     // No edge found in an upright clip: it is Ulei's Aitum layout (cam on top) as set in the logo settings.
                     var camEdge = layout.CamEdge ?? (reframe is null && info.Height > info.Width ? settings.Logo.ExpectedCamEdge : null);
                     reaction = ReactionZoom.Plan(pcm, 8000, cut.Duration, camEdge);
+                    if (reaction is not null)
+                    {
+                        reaction = reaction with { Face = await FindFaceAsync(sourceFile, cut, reframe, reaction, outWidth, outHeight, ct).ConfigureAwait(false) };
+                    }
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -399,7 +403,7 @@ public sealed class ClipPipeline(
         var frames = new List<byte[]>();
         for (var i = 0; i < n; i++)
         {
-            var (px, _, _) = await ffmpeg.GrabFrameAsync(video, cut.Start + cut.Duration * (i + 0.5) / n, w, h, "rgb24", ct).ConfigureAwait(false);
+            var (px, _, _) = await ffmpeg.GrabFrameAsync(video, cut.Start + cut.Duration * (i + 0.5) / n, w, h, "rgb24", ct: ct).ConfigureAwait(false);
             frames.Add(px);
         }
 
@@ -426,6 +430,45 @@ public sealed class ClipPipeline(
     private static ClipText FromPrevious(ClipMetadata m) => new(
         m.YouTube.Title, m.TikTok.Caption, m.YouTube.Title, m.YouTube.Description, m.YouTube.Tags.Select(t => "#" + t).ToList(),
         m.Funniness?.Score, m.Funniness?.Reason, m.TextSource);
+
+    /// <summary>Face position in the cam strip around the reaction (average of 3 pictures), so the zoom is centred on it.</summary>
+    private async Task<(double X, double Y)?> FindFaceAsync(string video, CutPlan cut, ReframePlan? reframe, ReactionPlan reaction, int outWidth, int outHeight, CancellationToken ct)
+    {
+        if (reframe is not null)
+        {
+            return null; // the reframed picture only exists after the render; keep the strip centred
+        }
+
+        var found = new List<(double X, double Y)>();
+        foreach (var dt in new[] { -1.0, 0.3, 1.5 })
+        {
+            try
+            {
+                var at = cut.Start + Math.Clamp(reaction.Peak + dt, 0, cut.Duration - 0.1);
+                const int w = 160;
+                var h = Math.Max(8, (int)Math.Round(w * (double)outHeight / outWidth * reaction.CamEdge));
+                var (px, _, _) = await ffmpeg.GrabFrameAsync(video, at, w, h, "rgb24", $"crop=iw:trunc(ih*{reaction.CamEdge.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}):0:0", ct).ConfigureAwait(false);
+                if (ReactionZoom.FindFace(px, w, h) is { } f)
+                {
+                    found.Add(f);
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException)
+            {
+                // one picture less
+            }
+        }
+
+        if (found.Count == 0)
+        {
+            log("  Reaktions-Zoom: kein Gesicht gefunden, Cam wird mittig gezeigt");
+            return null;
+        }
+
+        var face = (found.Average(f => f.X), found.Average(f => f.Y));
+        log($"  Reaktions-Zoom: Gesicht bei {face.Item1:P0} / {face.Item2:P0} der Cam, Zoom wird darauf ausgerichtet");
+        return face;
+    }
 
     private async Task<LayoutDecision> CheckLayoutAsync(string video, CutPlan cut, ReframePlan? reframe, string? logoPath,
                                                          int outWidth, int outHeight, CancellationToken ct)

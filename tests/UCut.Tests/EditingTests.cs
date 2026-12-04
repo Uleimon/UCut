@@ -310,6 +310,23 @@ public class EditingTests
             pcm[i] = (short)(amp * Math.Sin(2 * Math.PI * 300 * t));
         }
 
+        // skin-coloured patch on the right, lower part of a dark cam picture
+        var rgb = new byte[100 * 60 * 3];
+        for (var y = 30; y < 50; y++)
+        {
+            for (var x = 60; x < 80; x++)
+            {
+                var i = (y * 100 + x) * 3;
+                (rgb[i], rgb[i + 1], rgb[i + 2]) = (210, 160, 130);
+            }
+        }
+
+        var face = ReactionZoom.FindFace(rgb, 100, 60);
+        Assert.NotNull(face);
+        Assert.InRange(face.Value.X, 0.65, 0.75);
+        Assert.InRange(face.Value.Y, 0.6, 0.75);
+        Assert.Null(ReactionZoom.FindFace(new byte[100 * 60 * 3], 100, 60));
+
         var plan = ReactionZoom.Plan(pcm, rate, 10, 0.33);
         Assert.NotNull(plan);
         Assert.InRange(plan.Peak, 5.9, 6.8);
@@ -325,7 +342,7 @@ public class EditingTests
             await UCut.Media.ProcessRunner.RunCheckedAsync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=360x640:d=10", "-f", "lavfi", "-i", "sine=duration=10",
                 "-c:v", "libx264", "-c:a", "aac", "-shortest", src]);
             var outFile = Path.Combine(dir.FullName, "out.mp4");
-            var job = new RenderJob(src, outFile, new CutPlan(0, 10, null), 360, 640, null, null, new LogoSettings { Enabled = false }, null, Reaction: plan);
+            var job = new RenderJob(src, outFile, new CutPlan(0, 10, null), 360, 640, null, null, new LogoSettings { Enabled = false }, null, Reaction: plan with { Face = face });
             await UCut.Media.ProcessRunner.RunCheckedAsync("ffmpeg", RenderCommand.Build(job), dir.FullName);
             var info = await new UCut.Media.Ffmpeg("ffmpeg", "ffprobe").ProbeAsync(outFile);
             Assert.Equal((360, 640), (info.Width, info.Height));
