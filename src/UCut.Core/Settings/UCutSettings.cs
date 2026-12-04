@@ -153,6 +153,12 @@ public sealed class CutSettings
     /// Off: keep the start, as before 0.8.2.
     /// </summary>
     public bool KeepEndOfLongClips { get; set; } = true;
+
+    /// <summary>
+    /// Reaction zoom (big-streamer style): at a clearly loud moment (scream, jumpscare) the cam fills the picture for ~3 s.
+    /// UClip decides per clip; off = never.
+    /// </summary>
+    public bool ReactionZoom { get; set; } = true;
 }
 
 public sealed class LogoSettings

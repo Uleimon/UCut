@@ -164,6 +164,9 @@ public sealed class EditInfo
 
     /// <summary>Background music file used for this clip (Recreate keeps the same song).</summary>
     public string? Music { get; set; }
+
+    /// <summary>Reaction zoom shown at this clip second (null = style did not fit).</summary>
+    public double? ReactionAt { get; set; }
 }
 
 public sealed class WordInfo

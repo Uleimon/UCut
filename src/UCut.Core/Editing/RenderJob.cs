@@ -17,7 +17,8 @@ public sealed record RenderJob(
     ReframePlan? Reframe = null,
     bool UseCover = true,
     int AudioTracks = 1,
-    AudioPlan? Audio = null);
+    AudioPlan? Audio = null,
+    ReactionPlan? Reaction = null);
 
 /// <summary>
 /// Background music and how the tracks come out. TrackNames = names of the source tracks (OBS titles).
@@ -60,6 +61,15 @@ public static class RenderCommand
             current = n;
         }
 
+        // Reaction zoom needs the clean picture (without logo/cover) as its source.
+        string? camSource = null;
+        if (job.Reaction is not null)
+        {
+            filters.Add($"{current}split=2[vmain][vcam]");
+            current = "[vmain]";
+            camSource = "[vcam]";
+        }
+
         // The cover box belongs to Ulei's vertical layout; reframed clips and clips with another layout have no name plate there.
         if (useLogo && job.UseCover && job.Reframe is null && job.Logo.Cover is { } cover)
         {
@@ -76,6 +86,13 @@ public static class RenderCommand
             filters.Add($"[1:v]scale={logoWidth}:-1[logo]");
             var n = Next();
             filters.Add($"{current}[logo]overlay=x={cx}-w/2:y={cy}-h/2{n}");
+            current = n;
+        }
+
+        if (job.Reaction is { } reaction)
+        {
+            var n = Next();
+            filters.Add(reaction.Filter(camSource!, current, n, job.Width, job.Height));
             current = n;
         }
 

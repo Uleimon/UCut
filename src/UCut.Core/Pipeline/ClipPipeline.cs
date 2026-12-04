@@ -216,7 +216,28 @@ public sealed class ClipPipeline(
                 log($"  Tonspuren: 1 = Mix (alles), dann {string.Join(", ", info.AudioTracks)}{(music is null ? "" : ", Musik")} einzeln (für Premiere)");
             }
 
-            var job = new RenderJob(Path.GetFullPath(sourceFile), tmpOut, cut, outWidth, outHeight, assName, logoPath, settings.Logo, layout.LogoCenterY, reframe, layout.UseCover, info.AudioTracks.Count, audioPlan);
+            // Schnittstil: does the reaction zoom fit this clip (a clearly loud moment and a cam at the top)?
+            ReactionPlan? reaction = null;
+            if (settings.Cut.ReactionZoom && info.HasAudio)
+            {
+                try
+                {
+                    var pcm = await ffmpeg.ReadPcmAsync(sourceFile, cut.Start, cut.Duration, 8000, info.AudioTracks.Count, ct).ConfigureAwait(false);
+                    // No edge found in an upright clip: it is Ulei's Aitum layout (cam on top) as set in the logo settings.
+                    var camEdge = layout.CamEdge ?? (reframe is null && info.Height > info.Width ? settings.Logo.ExpectedCamEdge : null);
+                    reaction = ReactionZoom.Plan(pcm, 8000, cut.Duration, camEdge);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    log($"  Reaktions-Zoom übersprungen: {ex.Message}");
+                }
+
+                log(reaction is null
+                    ? "  Schnittstil: normal (kein Schrei oder Ausraster, der deutlich lauter ist als der Rest)"
+                    : $"  Schnittstil: Reaktions-Zoom bei {reaction.Peak:0.0} s (Cam bildfüllend für {reaction.End - reaction.Start:0.0} s)");
+            }
+
+            var job = new RenderJob(Path.GetFullPath(sourceFile), tmpOut, cut, outWidth, outHeight, assName, logoPath, settings.Logo, layout.LogoCenterY, reframe, layout.UseCover, info.AudioTracks.Count, audioPlan, reaction);
             log("  Video wird gerendert ...");
             await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath, RenderCommand.Build(job), work.FullName, ct).ConfigureAwait(false);
             FileRetry.Move(tmpOut, output);
@@ -252,6 +273,7 @@ public sealed class ClipPipeline(
                 Words = clipTranscript.Words.Select(w => new WordInfo { Text = w.Text, Start = Math.Round(w.Start, 3), End = Math.Round(w.End, 3) }).ToList(),
                 NoCaptions = options is { NoCaptions: true },
                 Music = music,
+                ReactionAt = reaction?.Peak,
             };
             if (previous is not null)
             {

@@ -298,6 +298,45 @@ public class EditingTests
     }
 
     [Fact]
+    public async Task Reaktions_Zoom_nur_bei_deutlich_lautem_Moment()
+    {
+        const int rate = 8000;
+        // 10 s quiet talking, a scream at 6 s
+        var pcm = new short[rate * 10];
+        for (var i = 0; i < pcm.Length; i++)
+        {
+            var t = (double)i / rate;
+            var amp = t is > 6 and < 6.8 ? 20000 : 1500;
+            pcm[i] = (short)(amp * Math.Sin(2 * Math.PI * 300 * t));
+        }
+
+        var plan = ReactionZoom.Plan(pcm, rate, 10, 0.33);
+        Assert.NotNull(plan);
+        Assert.InRange(plan.Peak, 5.9, 6.8);
+        Assert.Null(ReactionZoom.Plan(pcm, rate, 10, null)); // no cam: style does not fit
+
+        var calm = pcm.Select((v, i) => (short)(1500 * Math.Sin(2 * Math.PI * 300 * i / (double)rate))).ToArray();
+        Assert.Null(ReactionZoom.Plan(calm, rate, 10, 0.33));
+
+        var dir = Directory.CreateTempSubdirectory("ucut-reaction-");
+        try
+        {
+            var src = Path.Combine(dir.FullName, "in.mp4");
+            await UCut.Media.ProcessRunner.RunCheckedAsync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=360x640:d=10", "-f", "lavfi", "-i", "sine=duration=10",
+                "-c:v", "libx264", "-c:a", "aac", "-shortest", src]);
+            var outFile = Path.Combine(dir.FullName, "out.mp4");
+            var job = new RenderJob(src, outFile, new CutPlan(0, 10, null), 360, 640, null, null, new LogoSettings { Enabled = false }, null, Reaction: plan);
+            await UCut.Media.ProcessRunner.RunCheckedAsync("ffmpeg", RenderCommand.Build(job), dir.FullName);
+            var info = await new UCut.Media.Ffmpeg("ffmpeg", "ffprobe").ProbeAsync(outFile);
+            Assert.Equal((360, 640), (info.Width, info.Height));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Automatische_Logo_Hoehe_ersetzt_die_feste()
     {
         var job = new RenderJob("in.mp4", "out.mp4", new CutPlan(0, 5, null), 1000, 2000, null, "logo.png",

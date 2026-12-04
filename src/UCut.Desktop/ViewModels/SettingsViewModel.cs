@@ -236,6 +236,8 @@ internal sealed class SettingsViewModel : ObservableObject
     public bool Ducking { get => _s.Audio.Ducking; set { _s.Audio.Ducking = value; OnPropertyChanged(); } }
     public bool KeepSeparateTracks { get => _s.Audio.KeepSeparateTracks; set { _s.Audio.KeepSeparateTracks = value; OnPropertyChanged(); } }
 
+    public bool ReactionZoom { get => _s.Cut.ReactionZoom; set { _s.Cut.ReactionZoom = value; OnPropertyChanged(); } }
+
     public bool KeepEndOfLongClips { get => _s.Cut.KeepEndOfLongClips; set { _s.Cut.KeepEndOfLongClips = value; OnPropertyChanged(); } }
 
     public string ToolStatus { get => _toolStatus; private set => Set(ref _toolStatus, value); }
