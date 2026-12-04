@@ -74,6 +74,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private ProgressDialog progress;
     private OfflineStore store;
+    private LocalVideoServer videos;
     private volatile boolean syncCancelled;
 
     @Override
@@ -81,6 +82,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         prefs = getSharedPreferences("ucut", MODE_PRIVATE);
         store = new OfflineStore(getFilesDir());
+        videos = new LocalVideoServer(store);
         getWindow().setStatusBarColor(Color.parseColor("#121318"));
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor("#0D0E12"));
@@ -94,6 +96,8 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW); // offline videos come from 127.0.0.1 (see LocalVideoServer)
+        s.setMediaPlaybackRequiresUserGesture(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setAllowFileAccess(true);
         CookieManager.getInstance().setAcceptCookie(true);
@@ -122,6 +126,9 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                if (url.startsWith(OFFLINE)) {
+                    useLocalVideos(view);
+                }
                 String saved = prefs.getString("url", "");
                 if (!saved.isEmpty() && url.startsWith(saved)) {
                     pushPendingInBackground();
@@ -258,6 +265,21 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Offline: serve the stored clips as if the PC sent them ----------
+
+    /** Points every offline video at the local video server (works with the page stored at the last sync, too). */
+    private void useLocalVideos(WebView view) {
+        String base;
+        try {
+            base = videos.base();
+        } catch (IOException e) {
+            return;
+        }
+        view.evaluateJavascript("(function(){var b=" + JSONObject.quote(base) + ";"
+                + "function fix(){document.querySelectorAll('video').forEach(function(v){"
+                + "var m=(v.getAttribute('src')||'').match(/\\/api\\/clips\\/(\\w+)\\/video/);"
+                + "if(m){v.src=b+m[1];}});}"
+                + "fix();new MutationObserver(fix).observe(document.body,{childList:true,subtree:true});})();", null);
+    }
 
     private WebResourceResponse serveOffline(WebResourceRequest request) {
         String path = request.getUrl().getPath();

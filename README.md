@@ -15,7 +15,7 @@ Sobald Aitum Vertical einen Clip speichert, passiert Folgendes:
 
 ## Das Programm
 
-`UClip-Setup-0.13.3.exe` installiert UClip (früher UCut) wie ein normales Programm (ohne Admin-Rechte, nach `%LOCALAPPDATA%\Programs\UClip`), mit eigenem Icon im Startmenü und auf dem Desktop. Ein altes UCut entfernt das Setup dabei selbst. Eine neue Version einfach drüber installieren: das Setup schließt UClip, ersetzt den Programmordner komplett und lässt Einstellungen, Konten und Clips in Ruhe (die liegen weiter unter `%APPDATA%\UCut`). Deinstallieren geht über *Einstellungen → Apps*.
+`UClip-Setup-0.13.4.exe` installiert UClip (früher UCut) wie ein normales Programm (ohne Admin-Rechte, nach `%LOCALAPPDATA%\Programs\UClip`), mit eigenem Icon im Startmenü und auf dem Desktop. Ein altes UCut entfernt das Setup dabei selbst. Eine neue Version einfach drüber installieren: das Setup schließt UClip, ersetzt den Programmordner komplett und lässt Einstellungen, Konten und Clips in Ruhe (die liegen weiter unter `%APPDATA%\UCut`). Deinstallieren geht über *Einstellungen → Apps*.
 
 Fehlen ffmpeg oder yt-dlp, lädt UCut sie beim Start selbst nach `%LOCALAPPDATA%\UCut\tools` (einmalig, ohne Admin-Rechte).
 
