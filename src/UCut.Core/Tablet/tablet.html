@@ -356,7 +356,13 @@ function route() {
   if (c) renderClip(c); else { $("clip").innerHTML = ""; renderList(); }
 }
 
+async function saveClip(id) {
+  const c = clips.find(x => x.id === id);
+  UCutApp.share(location.origin + `/api/clips/${id}/video`, fileName(c.title), "", "Save");
+}
+
 const platforms = [
+  { key: "CapCut", name: "CapCut", text: c => c.tikTokCaption, file: c => c.title, hidden: true },
   { key: "TikTok", name: "TikTok", text: c => c.tikTokCaption, file: c => c.tikTokCaption },
   { key: "YouTube", name: "YouTube Shorts", text: c => `${c.youTubeDescription}\n\n${c.youTubeTags}`.trim(), file: c => c.youTubeTitle },
   { key: "Instagram", name: "Instagram Reels", text: c => c.instagramCaption, file: c => c.title },
@@ -376,7 +382,7 @@ function renderClip(c) {
         </div>
       </div>
       <div>
-        ${platforms.map(p => `
+        ${platforms.filter(p => !p.hidden).map(p => `
         <div class="section">
           <h2>${p.name} ${done(p.key) ? '<span class="done">✓ hochgeladen</span>' : ""}</h2>
           ${p.key === "TikTok" ? `<textarea data-f="tikTokCaption">${esc(c.tikTokCaption)}</textarea>` : ""}
@@ -391,6 +397,14 @@ function renderClip(c) {
           </div>
           <label class="check"><input type="checkbox" ${done(p.key) ? "checked" : ""} onchange="mark('${c.id}','${p.key}',this.checked)"> Hochgeladen</label>
         </div>`).join("")}
+        ${inApp ? `<div class="section">
+          <h2>Selbst bearbeiten (z. B. CapCut)</h2>
+          <div class="actions">
+            <button class="primary" onclick="saveClip('${c.id}')">⬇ Aufs Tablet speichern</button>
+            <button onclick="share('${c.id}','CapCut')">In CapCut öffnen</button>
+          </div>
+          <div class="hint" style="margin-top:6px">Speichert das Video in deine Galerie (Filme → UClip). Von dort holt es CapCut oder jede andere App.</div>
+        </div>` : ""}
         <div class="hint">Änderungen an den Texten werden automatisch am PC gespeichert.</div>
       </div>
     </div>`;

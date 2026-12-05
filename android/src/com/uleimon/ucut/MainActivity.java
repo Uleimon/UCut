@@ -6,6 +6,7 @@ import android.app.ProgressDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -15,7 +16,9 @@ import android.graphics.Color;
 import android.net.DhcpInfo;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -834,6 +837,19 @@ public class MainActivity extends Activity {
                             }
                         });
                     }
+                    if ("Save".equals(platform)) {
+                        final String where = saveToGallery(file, safe);
+                        runOnUiThread(new Runnable() {
+                            public void run() {
+                                if (progress != null) {
+                                    progress.dismiss();
+                                    progress = null;
+                                }
+                                Toast.makeText(MainActivity.this, "Gespeichert in " + where + ". In CapCut: Neues Projekt → Video auswählen.", Toast.LENGTH_LONG).show();
+                            }
+                        });
+                        return;
+                    }
                     copyToClipboard(text);
                     final Uri uri = Uri.parse("content://" + ClipProvider.AUTHORITY + "/" + Uri.encode(safe));
                     runOnUiThread(new Runnable() {
@@ -860,6 +876,48 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** Puts the clip into the tablet's gallery (Filme/UClip), where CapCut and every other app find it. Returns where. */
+    private String saveToGallery(File file, String name) throws IOException {
+        if (Build.VERSION.SDK_INT < 29) {
+            throw new IOException("Speichern in die Galerie braucht Android 10 oder neuer.");
+        }
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
+        values.put("relative_path", "Movies/UClip");
+        values.put("is_pending", 1);
+        Uri target = getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+        if (target == null) {
+            throw new IOException("Die Galerie nimmt die Datei nicht an.");
+        }
+        try {
+            InputStream in = new FileInputStream(file);
+            OutputStream out = getContentResolver().openOutputStream(target);
+            if (out == null) {
+                in.close();
+                throw new IOException("Die Galerie nimmt die Datei nicht an.");
+            }
+            try {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                }
+            } finally {
+                in.close();
+                out.close();
+            }
+            ContentValues done = new ContentValues();
+            done.put("is_pending", 0);
+            getContentResolver().update(target, done, null, null);
+        } catch (IOException e) {
+            getContentResolver().delete(target, null, null);
+            throw e;
+        }
+        file.delete();
+        return "Galerie → Filme/UClip";
+    }
+
     private void openApp(Uri uri, String text, String platform) {
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("video/mp4");
@@ -870,7 +928,10 @@ public class MainActivity extends Activity {
 
         String[] packages;
         String name;
-        if ("YouTube".equals(platform)) {
+        if ("CapCut".equals(platform)) {
+            packages = new String[] {"com.lemon.lvoverseas", "com.ss.android.ugc.capcut"};
+            name = "CapCut";
+        } else if ("YouTube".equals(platform)) {
             packages = new String[] {"com.google.android.youtube"};
             name = "YouTube";
         } else if ("Instagram".equals(platform)) {
