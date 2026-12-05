@@ -106,3 +106,16 @@ public class StyleAndLayoutTests
         Assert.Equal([(2, "Schreck")], picks);
     }
 }
+
+public class JobClockTests
+{
+    [Fact]
+    public void Restzeit_aus_den_fertigen_Clips()
+    {
+        var t = UCut.App.JobClock.Text(TimeSpan.FromMinutes(10), 4, 10);
+        Assert.StartsWith("läuft seit 10:00 · noch etwa 15 Min.", t, StringComparison.Ordinal);
+        Assert.Contains("Restzeit kommt", UCut.App.JobClock.Text(TimeSpan.FromSeconds(20), 0, 5), StringComparison.Ordinal);
+        Assert.Equal("läuft seit 1:02:05", UCut.App.JobClock.Text(new TimeSpan(1, 2, 5), 0, 0));
+        Assert.Equal("2 Std. 10 Min.", UCut.App.JobClock.Rough(TimeSpan.FromMinutes(131)));
+    }
+}

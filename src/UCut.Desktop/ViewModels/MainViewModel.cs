@@ -191,6 +191,10 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
     public string JobTitle { get => _jobTitle; private set => Set(ref _jobTitle, value); }
     public string JobDetail { get => _jobDetail; private set => Set(ref _jobDetail, value); }
     public double JobProgress { get => _jobProgress; private set => Set(ref _jobProgress, value); }
+
+    /// <summary>"läuft seit 12:04 · noch etwa 25 Min.", updated every second.</summary>
+    public string JobTime { get => _jobTime; private set => Set(ref _jobTime, value); }
+    private string _jobTime = "";
     public string ToolWarning { get => _toolWarning; private set => Set(ref _toolWarning, value); }
 
     public bool IsWatching
@@ -510,8 +514,17 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
         JobDetail = "";
         JobProgress = 0;
         Shell.KeepAwake(true);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var last = new BatchProgress(0, 0, "");
+        void Tick() => JobTime = UCut.App.JobClock.Text(clock.Elapsed, last.Done, last.Total);
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        timer.Tick += (_, _) => Tick();
+        timer.Start();
+        Tick();
         var progress = new Progress<BatchProgress>(p =>
         {
+            last = p;
+            Tick();
             JobProgress = p.Total == 0 ? 0 : (double)p.Done / p.Total;
             JobDetail = p.Total == 0 ? "" : $"{Math.Min(p.Done + 1, p.Total)} von {p.Total}: {p.Current}";
         });
@@ -531,6 +544,9 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
         }
         finally
         {
+            timer.Stop();
+            Log.Write($"{title}: fertig nach {UCut.App.JobClock.Clock(clock.Elapsed)}");
+            JobTime = "";
             Shell.KeepAwake(false);
             JobRunning = false;
             JobDetail = "";
