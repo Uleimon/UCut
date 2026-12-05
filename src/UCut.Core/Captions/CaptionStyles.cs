@@ -52,12 +52,40 @@ public static class CaptionStyles
 
     public static readonly IReadOnlyList<HookStyle> Hooks =
     [
+        new("Automatisch", "Arial Black", "#111111", "#FFFFFF", 14, true),
         new("Klassik", "Arial", "#FFFFFF", "#000000", 5, false),
         new("Box weiß", "Arial Black", "#111111", "#FFFFFF", 14, true),
         new("Box pink", "Arial Black", "#FFFFFF", "#FF2E88", 14, true),
         new("Statement", "Impact", "#FFFFFF", "#000000", 6, false, SizeFactor: 1.35, Uppercase: true),
         new("Editorial", "Georgia", "#FFF3C4", "#000000", 3, false, Italic: true, SizeFactor: 1.2),
+        new("Horror", "Impact", "#FF2A2A", "#000000", 7, false, SizeFactor: 1.3, Uppercase: true),
+        new("Rage", "Impact", "#FFFFFF", "#D90000", 14, true, SizeFactor: 1.15, Uppercase: true),
     ];
+
+    /// <summary>Moods Claude can name for a clip.</summary>
+    public static readonly IReadOnlyList<string> Moods = ["lustig", "horror", "spannend", "wut", "krass", "ruhig"];
+
+    /// <summary>
+    /// "Automatisch": the hook design follows the clip's mood (horror = red Impact, funny = pink box, story = editorial,
+    /// rage = red box, crazy moment = statement, else white box). Any other name is used as it is.
+    /// </summary>
+    public static HookStyle HookFor(string? styleName, string? mood)
+    {
+        if (!string.Equals(styleName, "Automatisch", StringComparison.OrdinalIgnoreCase))
+        {
+            return FindHook(styleName);
+        }
+
+        return FindHook(mood?.ToLowerInvariant() switch
+        {
+            "horror" => "Horror",
+            "lustig" => "Box pink",
+            "spannend" => "Editorial",
+            "wut" => "Rage",
+            "krass" => "Statement",
+            _ => "Box weiß",
+        });
+    }
 
     public static CaptionStyle Find(string? name) => All.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)) ?? All[0];
 

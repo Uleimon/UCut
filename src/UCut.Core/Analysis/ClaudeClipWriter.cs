@@ -31,6 +31,7 @@ public sealed class ClaudeClipWriter(string model) : IClipWriter
           Nichts Lustiges behaupten, wenn der Clip ernst ist. Leer lassen ("") nur, wenn wirklich nichts passiert und nichts erzählt wird.
           Wenn frühere Clips aus demselben Stream genannt sind und dieser Clip dasselbe Gespräch fortsetzt: einen Hook, der dazu passt und es weiterführt
           (z. B. "Teil 2: …" oder der nächste Schritt der Geschichte), nicht etwas, das so tut, als wäre es ein neues, anderes Thema.
+        - mood: die Stimmung des Clips, genau eins von: lustig, horror, spannend (Erzählung, Geschichte, Spannung), wut (Rage), krass (krasser Spielmoment), ruhig.
         - hashtags: 3 bis 8 Hashtags inklusive #, kleingeschrieben, passend zu Spiel und zu dem, was im Clip passiert (z. B. #fail, #autounfall, #verfolgungsjagd). Die vorgegebenen Spiel-Hashtags gehören dazu.
         """;
 
@@ -39,13 +40,14 @@ public sealed class ClaudeClipWriter(string model) : IClipWriter
         ["type"] = JsonSerializer.SerializeToElement("object"),
         ["additionalProperties"] = JsonSerializer.SerializeToElement(false),
         ["required"] = JsonSerializer.SerializeToElement(new[]
-            { "funniness", "funniness_reason", "title", "screen_hook", "tiktok_caption", "youtube_title", "youtube_description", "hashtags" }),
+            { "funniness", "funniness_reason", "title", "screen_hook", "mood", "tiktok_caption", "youtube_title", "youtube_description", "hashtags" }),
         ["properties"] = JsonSerializer.SerializeToElement(new Dictionary<string, object>
         {
             ["funniness"] = new { type = "integer" },
             ["funniness_reason"] = new { type = "string" },
             ["title"] = new { type = "string" },
             ["screen_hook"] = new { type = "string" },
+            ["mood"] = new { type = "string", @enum = new[] { "lustig", "horror", "spannend", "wut", "krass", "ruhig" } },
             ["tiktok_caption"] = new { type = "string" },
             ["youtube_title"] = new { type = "string" },
             ["youtube_description"] = new { type = "string" },
@@ -137,6 +139,7 @@ public sealed class ClaudeClipWriter(string model) : IClipWriter
             "Claude")
         {
             ScreenHook = CleanHook(r.TryGetProperty("screen_hook", out var h) ? h.GetString() : null),
+            Mood = r.TryGetProperty("mood", out var mood) ? mood.GetString() : null,
         };
     }
 

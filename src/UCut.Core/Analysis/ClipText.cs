@@ -16,6 +16,9 @@ public sealed record ClipText(
     /// (nothing funny happens, a calm talk, or no Claude to judge it).
     /// </summary>
     public string? ScreenHook { get; init; }
+
+    /// <summary>Mood of the clip: lustig, horror, spannend, wut, krass or ruhig (picks the hook design).</summary>
+    public string? Mood { get; init; }
 }
 
 /// <param name="TrendHashtags">Hashtags popular right now for the game (may be empty).</param>

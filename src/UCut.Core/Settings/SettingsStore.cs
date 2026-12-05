@@ -36,6 +36,17 @@ public static class SettingsStore
         g.Hashtags = new Dictionary<string, string[]>(g.Hashtags, StringComparer.OrdinalIgnoreCase);
         // Ulei (2026-12-03): captions lower (bottom third, still centred) and a bit smaller. Old defaults move along;
         // values chosen by hand stay.
+        // 0.15: the hook design follows the mood of the clip (Ulei's hook examples). The old default moves along once.
+        if (!settings.Captions.HookStyleAuto)
+        {
+            if (settings.Captions.HookStyle is "Klassik" or "")
+            {
+                settings.Captions.HookStyle = "Automatisch";
+            }
+
+            settings.Captions.HookStyleAuto = true;
+        }
+
         if (Math.Abs(settings.Captions.VerticalPosition - 0.62) < 0.001)
         {
             settings.Captions.VerticalPosition = 0.75;

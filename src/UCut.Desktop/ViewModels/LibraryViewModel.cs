@@ -297,6 +297,7 @@ internal sealed class LibraryViewModel : ObservableObject
         }, _ => Selected is not null);
         RedoCommand = new RelayCommand(_ => Redo(), _ => Selected is not null && !_main.JobRunning);
         RecreateAllCommand = new RelayCommand(_ => RecreateAll(), _ => _filtered.Count > 0 && !_main.JobRunning);
+        RenewHooksCommand = new RelayCommand(_ => RenewHooks(), _ => _filtered.Count > 0 && !_main.JobRunning);
         ShowMoreCommand = new RelayCommand(_ =>
         {
             _shown += PageSize;
@@ -468,6 +469,7 @@ internal sealed class LibraryViewModel : ObservableObject
     public string MoreText => $"Mehr anzeigen ({_filtered.Count - Clips.Count} weitere)";
     public RelayCommand SubtitlesNowCommand { get; }
     public RelayCommand SubtitlesAllCommand { get; }
+    public RelayCommand RenewHooksCommand { get; }
     public bool HasPendingSubtitles => _all.Any(c => c.SubtitlesPending);
     public string PendingSubtitlesText => $"Untertitel nachholen ({_all.Count(c => c.SubtitlesPending)})";
     public RelayCommand ClearUploadFolderCommand { get; }
@@ -599,6 +601,42 @@ internal sealed class LibraryViewModel : ObservableObject
     }
 
     /// <summary>All clips shown right now (so a game filter recreates only that game), rendered again as they were.</summary>
+    /// <summary>Marked clips, otherwise the newest 40 shown: Claude checks each hook, only changed ones are rendered again.</summary>
+    private void RenewHooks()
+    {
+        SaveSelected();
+        var engine = _main.Engine;
+        if (!engine.UsesClaude)
+        {
+            _main.Dialogs.Info("Hooks erneuern", "Dafür braucht UClip den Claude-Schlüssel: Einstellungen → Claude-Schlüssel eintragen → Speichern.");
+            return;
+        }
+
+        var cards = _marked.Count > 0 ? _marked.ToList() : _filtered.OrderByDescending(c => c.Clip.Metadata.CreatedAt).Take(40).ToList();
+        var clips = cards.Select(c => c.Clip).ToList();
+        var which = _marked.Count > 0 ? $"Die {clips.Count} markierten Clips" : $"Die neuesten {clips.Count} Clips";
+        var text = $"{which} werden geprüft: Claude schaut sich jeden Clip an und entscheidet, welcher Hook oben passt (oder keiner). "
+                 + "Nur Clips, deren Hook sich ändert, werden neu gerendert. Schnitt, Untertitel und Texte bleiben.\n\n"
+                 + "Kosten: etwa 1 Cent pro Clip. Du kannst unten jederzeit abbrechen.";
+        if (!_main.Dialogs.Confirm("Hooks erneuern", text, false))
+        {
+            return;
+        }
+
+        Selected = null;
+        _ = _main.RunJobAsync($"Hooks erneuern: {clips.Count} Clips", (progress, ct) => engine.RenewHooksAsync(clips, progress, ct), r =>
+        {
+            foreach (var c in cards)
+            {
+                _all.Remove(c);
+            }
+
+            Refresh();
+            _main.Dialogs.Info("Hooks erneuern", $"{r.Done} Clips haben einen neuen Hook" + (r.Failed > 0 ? $", {r.Failed} gingen nicht (siehe Protokoll)." : ".")
+                                                + "\nDie übrigen passten schon." + (r.Cancelled ? "\nAbgebrochen, der Rest ist unverändert." : ""));
+        });
+    }
+
     private void RecreateAll()
     {
         SaveSelected();

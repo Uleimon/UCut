@@ -118,11 +118,14 @@ public sealed class CaptionBuilder(CaptionSettings settings)
         return string.Join(' ', words.Take(best)) + "\\N" + string.Join(' ', words.Skip(best));
     }
 
+    /// <summary>Mood of the clip (lustig, horror, spannend, wut, krass, ruhig) for the hook style "Automatisch".</summary>
+    public string? HookMood { get; init; }
+
     public string BuildAss(Transcript transcript, int videoWidth, int videoHeight, double? verticalPosition = null, string? hook = null, TextPunch? punch = null)
     {
         var ci = CultureInfo.InvariantCulture;
         var style = Style;
-        var hookStyle = CaptionStyles.FindHook(settings.HookStyle);
+        var hookStyle = CaptionStyles.HookFor(settings.HookStyle, HookMood);
         var sb = new StringBuilder();
         sb.AppendLine("[Script Info]");
         sb.AppendLine("ScriptType: v4.00+");

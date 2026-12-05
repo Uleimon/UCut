@@ -126,6 +126,8 @@ public class CaptionBuilderTests
     public void Unbekannter_Stil_faellt_auf_Klassik_zurueck()
     {
         Assert.Equal("Klassik", CaptionStyles.Find("gibtsnicht").Name);
-        Assert.Equal("Klassik", CaptionStyles.FindHook(null).Name);
+        Assert.Equal("Automatisch", CaptionStyles.FindHook(null).Name);
+        Assert.Equal("Horror", CaptionStyles.HookFor("Automatisch", "horror").Name);
+        Assert.Equal("Box pink", CaptionStyles.HookFor("Box pink", "horror").Name);
     }
 }

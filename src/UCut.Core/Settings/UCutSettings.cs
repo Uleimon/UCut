@@ -113,7 +113,10 @@ public sealed class CaptionSettings
     public string Style { get; set; } = "Klassik";
 
     /// <summary>Look of the hook line (see CaptionStyles.Hooks).</summary>
-    public string HookStyle { get; set; } = "Klassik";
+    public string HookStyle { get; set; } = "Automatisch";
+
+    /// <summary>Set once the hook style moved from the old default "Klassik" to "Automatisch" (0.15).</summary>
+    public bool HookStyleAuto { get; set; }
 
     /// <summary>Text punch: at the reaction moment the word that is shouted appears big in the middle.</summary>
     public bool TextPunch { get; set; } = true;

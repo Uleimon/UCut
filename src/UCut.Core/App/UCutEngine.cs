@@ -520,6 +520,66 @@ public sealed class UCutEngine : IDisposable
         return new BatchResult(done, failed, false);
     }
 
+    /// <summary>
+    /// "Hooks erneuern": Claude checks every clip's hook against what happens in it. Only clips whose hook changes are rendered again
+    /// (same cut, words and texts). Older clips (title burnt in as hook) are always rendered again once checked.
+    /// </summary>
+    public async Task<BatchResult> RenewHooksAsync(IReadOnlyList<UCut.Library.LibraryClip> clips, IProgress<BatchProgress>? progress = null, CancellationToken ct = default)
+    {
+        var done = 0;
+        var failed = 0;
+        var same = 0;
+        for (var i = 0; i < clips.Count; i++)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                return new BatchResult(done, failed, true);
+            }
+
+            var clip = clips[i];
+            progress?.Report(new BatchProgress(i, clips.Count, clip.Title));
+            try
+            {
+                var old = clip.Metadata.ScreenHook;
+                var (hook, mood) = await Pipeline.SuggestHookAsync(clip, ct).ConfigureAwait(false);
+                var moodChanged = !string.Equals(clip.Metadata.HookMood, mood, StringComparison.Ordinal) && hook is not null;
+                if (clip.Metadata.ScreenHookSet && string.Equals(old ?? "", hook ?? "", StringComparison.Ordinal) && !moodChanged)
+                {
+                    same++;
+                    Log.Write($"\"{clip.Title}\": Hook passt ({(old is null ? "keiner" : $"„{old}“")})");
+                    continue;
+                }
+
+                if (FindOriginal(clip) is null)
+                {
+                    failed++;
+                    Log.Write($"\"{clip.Title}\": neuer Hook wäre {(hook is null ? "keiner" : $"„{hook}“")}, aber das Original fehlt, Clip bleibt wie er ist");
+                    continue;
+                }
+
+                Log.Write($"\"{clip.Title}\": Hook {(clip.Metadata.ScreenHookSet ? $"„{old ?? "keiner"}“" : "(alter Titel)")} → {(hook is null ? "keiner" : $"„{hook}“")}");
+                clip.Metadata.ScreenHook = hook;
+                clip.Metadata.ScreenHookSet = true;
+                clip.Metadata.HookMood = mood;
+                clip.Save();
+                await RedoAsync(clip, SameAsBefore(clip.Metadata), ct).ConfigureAwait(false);
+                done++;
+            }
+            catch (Exception ex) when (IsClipError(ex, ct) || ex is System.Net.Http.HttpRequestException)
+            {
+                failed++;
+                Log.Write($"\"{clip.Title}\": Hook-Prüfung ging nicht: {ex.Message}");
+                if (ex.Message.Contains("Claude-Schlüssel", StringComparison.Ordinal))
+                {
+                    throw;
+                }
+            }
+        }
+
+        Log.Write($"Hooks erneuert: {done} neu, {same} passten schon, {failed} gingen nicht.");
+        return new BatchResult(done, failed, false);
+    }
+
     private static ProcessOptions? Instant(bool instant) => instant ? null : new ProcessOptions { SkipTranscript = true };
 
     /// <summary>

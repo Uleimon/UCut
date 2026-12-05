@@ -38,6 +38,12 @@ public sealed class ClipMetadata
 
     /// <summary>Text shown big at the top in the first seconds (null = none; older clips: none).</summary>
     public string? ScreenHook { get; set; }
+
+    /// <summary>The picture's hook comes from <see cref="ScreenHook"/> (since 0.15). False = older clip, its title may be burnt in as hook.</summary>
+    public bool ScreenHookSet { get; set; }
+
+    /// <summary>Mood Claude saw (lustig, horror, spannend, wut, krass, ruhig): picks the hook design with "Automatisch".</summary>
+    public string? HookMood { get; set; }
     public TikTokInfo TikTok { get; set; } = new();
     public YouTubeInfo YouTube { get; set; } = new();
     public InstagramInfo Instagram { get; set; } = new();
@@ -67,6 +73,8 @@ public sealed class ClipMetadata
         Funniness = text.Funniness is { } f ? new FunninessInfo { Score = f, Reason = text.FunninessReason ?? "" } : null,
         TextSource = text.Source,
         ScreenHook = text.ScreenHook,
+        ScreenHookSet = true,
+        HookMood = text.Mood,
         TikTok = new TikTokInfo { Caption = text.TikTokCaption },
         YouTube = new YouTubeInfo
         {

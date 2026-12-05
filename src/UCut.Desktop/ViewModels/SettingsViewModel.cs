@@ -400,7 +400,7 @@ internal sealed record StyleTile(string Name, System.Windows.Media.FontFamily Fo
 
     public static StyleTile From(UCut.Captions.HookStyle h)
     {
-        var text = h.Uppercase ? "LACHFLASH IM STREAM" : "Lachflash im Stream";
+        var text = h.Name == "Automatisch" ? "passt sich der Stimmung an" : h.Uppercase ? "LACHFLASH IM STREAM" : "Lachflash im Stream";
         return new StyleTile(h.Name, new System.Windows.Media.FontFamily(h.Font), B(h.Text), B(h.Text), B(h.Outline), h.Box ? B(h.Outline) : null, null,
             text, "", "", h.Italic ? System.Windows.FontStyles.Italic : System.Windows.FontStyles.Normal);
     }

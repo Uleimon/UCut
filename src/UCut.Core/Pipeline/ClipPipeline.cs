@@ -268,11 +268,11 @@ public sealed class ClipPipeline(
             if (withCaptions || hook is not null || punch is not null)
             {
                 assName = "captions.ass";
-                var ass = new CaptionBuilder(settings.Captions).BuildAss(withCaptions ? clipTranscript : new Transcript([]), outWidth, outHeight, layoutPlan is null ? layout.CaptionY : null, hook, punch);
+                var ass = new CaptionBuilder(settings.Captions) { HookMood = text.Mood }.BuildAss(withCaptions ? clipTranscript : new Transcript([]), outWidth, outHeight, layoutPlan is null ? layout.CaptionY : null, hook, punch);
                 await File.WriteAllTextAsync(Path.Combine(work.FullName, assName), ass, ct).ConfigureAwait(false);
                 if (hook is not null)
                 {
-                    log($"  Hook-Text oben: {hook.Replace("\\N", " ", StringComparison.Ordinal)}");
+                    log($"  Hook-Text oben: {hook.Replace("\\N", " ", StringComparison.Ordinal)} (Stimmung: {text.Mood ?? "?"}, Design: {CaptionStyles.HookFor(settings.Captions.HookStyle, text.Mood).Name})");
                 }
             }
 
@@ -434,6 +434,50 @@ public sealed class ClipPipeline(
         }
     }
 
+    /// <summary>
+    /// "Hooks erneuern": lets Claude look at the finished clip again (stills, words, clips just before it) and say which hook fits.
+    /// Null = no hook fits. Throws when Claude is not set up or does not answer.
+    /// </summary>
+    public async Task<(string? Hook, string? Mood)> SuggestHookAsync(UCut.Library.LibraryClip clip, CancellationToken ct = default)
+    {
+        if (writer is not ClaudeClipWriter)
+        {
+            throw new InvalidOperationException("Hooks erneuern braucht den Claude-Schlüssel (Einstellungen → Claude).");
+        }
+
+        var m = clip.Metadata;
+        var work = Directory.CreateTempSubdirectory("ucut-hook-");
+        try
+        {
+            var frames = await ffmpeg.ExtractFramesAsync(clip.VideoPath, 0, Math.Max(1, m.DurationSeconds), 4, work.FullName, ct: ct).ConfigureAwait(false);
+            var origin = m.Origin is { } o ? new ClipOrigin(o.RecordedAt, o.Platform, o.Id, o.Url, o.Title, o.Views) : null;
+            var context = new ClipContext(m.Transcript, m.Game, m.DurationSeconds, [], [], settings.Writer.ChannelName, [], m.Laughs.Count, 0, frames)
+            {
+                EarlierClips = File.Exists(m.SourceFile) || origin is not null ? EarlierClipsOf(m.SourceFile, origin, m.Game) : [],
+            };
+            try
+            {
+                var text = await writer.WriteAsync(context, ct).ConfigureAwait(false);
+                return (text.ScreenHook, text.Mood);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not InvalidOperationException)
+            {
+                throw new InvalidOperationException("Claude antwortet nicht: " + ex.Message, ex);
+            }
+        }
+        finally
+        {
+            try
+            {
+                work.Delete(true);
+            }
+            catch (IOException)
+            {
+                // only stills
+            }
+        }
+    }
+
     private async Task<ClipText> WriteTextAsync(ClipContext context, CancellationToken ct)
     {
         try
@@ -540,7 +584,7 @@ public sealed class ClipPipeline(
 
     private static ClipText FromPrevious(ClipMetadata m) => new(
         m.YouTube.Title, m.TikTok.Caption, m.YouTube.Title, m.YouTube.Description, m.YouTube.Tags.Select(t => "#" + t).ToList(),
-        m.Funniness?.Score, m.Funniness?.Reason, m.TextSource) { ScreenHook = m.ScreenHook };
+        m.Funniness?.Score, m.Funniness?.Reason, m.TextSource) { ScreenHook = m.ScreenHook, Mood = m.HookMood };
 
     /// <summary>Intro/outro file from the settings, or null (not set, or missing: then a note in the log).</summary>
     private async Task<ClipPart?> PartAsync(string path, string what, CancellationToken ct)
