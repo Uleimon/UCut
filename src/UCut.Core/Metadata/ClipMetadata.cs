@@ -35,6 +35,9 @@ public sealed class ClipMetadata
     /// <summary>Set for clips that were not recorded just now, e.g. old Twitch clips.</summary>
     public OriginInfo? Origin { get; set; }
     public string TextSource { get; set; } = "";
+
+    /// <summary>Text shown big at the top in the first seconds (null = none; older clips: none).</summary>
+    public string? ScreenHook { get; set; }
     public TikTokInfo TikTok { get; set; } = new();
     public YouTubeInfo YouTube { get; set; } = new();
     public InstagramInfo Instagram { get; set; } = new();
@@ -63,6 +66,7 @@ public sealed class ClipMetadata
         },
         Funniness = text.Funniness is { } f ? new FunninessInfo { Score = f, Reason = text.FunninessReason ?? "" } : null,
         TextSource = text.Source,
+        ScreenHook = text.ScreenHook,
         TikTok = new TikTokInfo { Caption = text.TikTokCaption },
         YouTube = new YouTubeInfo
         {

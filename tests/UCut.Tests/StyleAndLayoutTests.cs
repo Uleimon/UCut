@@ -119,3 +119,21 @@ public class JobClockTests
         Assert.Equal("2 Std. 10 Min.", UCut.App.JobClock.Rough(TimeSpan.FromMinutes(131)));
     }
 }
+
+public class ScreenHookTests
+{
+    [Theory]
+    [InlineData("Ich kann nicht mehr 😂", null)]
+    [InlineData("ich lag am Boden", null)]
+    [InlineData("", null)]
+    [InlineData("Da stand plötzlich jemand hinter mir 😨", "Da stand plötzlich jemand hinter mir 😨")]
+    public void Leere_Reaktions_Hooks_fliegen_raus(string hook, string? expected) =>
+        Assert.Equal(expected, UCut.Analysis.ClaudeClipWriter.CleanHook(hook));
+
+    [Fact]
+    public void Hook_kommt_aus_der_Antwort()
+    {
+        var t = UCut.Analysis.ClaudeClipWriter.Parse("""{"funniness":3,"funniness_reason":"r","title":"T","screen_hook":"Wie ich fast gefeuert wurde","tiktok_caption":"c","youtube_title":"y","youtube_description":"d","hashtags":["#a"]}""");
+        Assert.Equal("Wie ich fast gefeuert wurde", t.ScreenHook);
+    }
+}

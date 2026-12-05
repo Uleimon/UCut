@@ -373,6 +373,8 @@
                             </DockPanel>
                             <TextBlock Style="{StaticResource Subtle}" Text="Titel"/>
                             <TextBox Style="{StaticResource SectionBox}" AcceptsReturn="False" Text="{Binding YouTubeTitle, UpdateSourceTrigger=PropertyChanged}"/>
+                            <TextBlock Style="{StaticResource Subtle}" Text="Hook-Text groß oben im Video (leer = keiner; ändern, dann „Create“ drücken)"/>
+                            <TextBox Style="{StaticResource SectionBox}" AcceptsReturn="False" Text="{Binding ScreenHook, UpdateSourceTrigger=PropertyChanged}"/>
                             <TextBlock Style="{StaticResource Subtle}" Text="Beschreibung"/>
                             <TextBox Style="{StaticResource SectionBox}" Text="{Binding YouTubeDescription, UpdateSourceTrigger=PropertyChanged}" MinHeight="60"/>
                             <TextBlock Style="{StaticResource Subtle}" Text="Tags"/>

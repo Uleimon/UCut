@@ -162,7 +162,10 @@ public sealed class ClipPipeline(
                 clipTranscript.Text, game.FolderName, cut.Duration,
                 settings.Games.Hashtags.TryGetValue(game.FolderName, out var gameTags) ? gameTags : [],
                 settings.Games.CommonHashtags, settings.Writer.ChannelName, trends, laughs.Count,
-                TemplateClipWriter.StableSeed(Path.GetFileName(sourceFile)), frames);
+                TemplateClipWriter.StableSeed(Path.GetFileName(sourceFile)), frames)
+            {
+                EarlierClips = previous is null || placeholder ? EarlierClipsOf(sourceFile, origin, game.FolderName) : [],
+            };
             // Texts made without words ("GTA V Clip", a stock hook) get written anew once the words are there.
             // Old "GTA V Clip" titles also get a hook, even when nobody talks.
             if (placeholder)
@@ -255,7 +258,13 @@ public sealed class ClipPipeline(
 
             // Word captions and the hook line (title at the top for the first seconds, like big streamers' shorts)
             string? assName = null;
-            var hook = settings.Captions.HookEnabled ? CaptionBuilder.HookText(text.Title) : null;
+            var hook = settings.Captions.HookEnabled ? CaptionBuilder.HookText(text.ScreenHook) : null;
+            if (settings.Captions.HookEnabled && hook is null)
+            {
+                log(text.Source == "Claude"
+                    ? "  Hook-Text oben: keiner (nichts, was eine Überschrift braucht, oder ein laufendes Gespräch)"
+                    : "  Hook-Text oben: keiner (ohne Claude-Schlüssel setzt UClip keine Hook ins Bild)");
+            }
             if (withCaptions || hook is not null || punch is not null)
             {
                 assName = "captions.ass";
@@ -500,9 +509,38 @@ public sealed class ClipPipeline(
         FocusX = s.FocusX, TargetWidth = s.TargetWidth, TargetHeight = s.TargetHeight,
     };
 
+    /// <summary>Clips of the same game recorded up to 20 minutes before this one (newest first, at most 3): same stream, maybe the same talk.</summary>
+    private List<string> EarlierClipsOf(string sourceFile, ClipOrigin? origin, string game)
+    {
+        try
+        {
+            var at = origin?.RecordedAt ?? new DateTimeOffset(File.GetLastWriteTime(sourceFile));
+            static DateTimeOffset When(ClipMetadata m) => m.Origin?.RecordedAt
+                ?? (File.Exists(m.SourceFile) ? new DateTimeOffset(File.GetLastWriteTime(m.SourceFile)) : m.CreatedAt);
+            return UCut.Library.ClipLibrary.Load(settings.OutputFolder)
+                .Where(c => string.Equals(c.Metadata.Game, game, StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(Path.GetFullPath(c.Metadata.SourceFile), Path.GetFullPath(sourceFile), StringComparison.OrdinalIgnoreCase))
+                .Select(c => (Clip: c, Ago: at - When(c.Metadata)))
+                .Where(x => x.Ago > TimeSpan.Zero && x.Ago <= TimeSpan.FromMinutes(20))
+                .OrderBy(x => x.Ago)
+                .Take(3)
+                .Select(x =>
+                {
+                    var said = x.Clip.Metadata.Transcript.Trim();
+                    said = said.Length > 200 ? said[..200] + " …" : said;
+                    return $"vor {Math.Max(1, (int)Math.Round(x.Ago.TotalMinutes))} Min.: Hook „{x.Clip.Metadata.ScreenHook ?? ""}“, gesagt: {(said.Length == 0 ? "(nichts)" : said)}";
+                })
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return [];
+        }
+    }
+
     private static ClipText FromPrevious(ClipMetadata m) => new(
         m.YouTube.Title, m.TikTok.Caption, m.YouTube.Title, m.YouTube.Description, m.YouTube.Tags.Select(t => "#" + t).ToList(),
-        m.Funniness?.Score, m.Funniness?.Reason, m.TextSource);
+        m.Funniness?.Score, m.Funniness?.Reason, m.TextSource) { ScreenHook = m.ScreenHook };
 
     /// <summary>Intro/outro file from the settings, or null (not set, or missing: then a note in the log).</summary>
     private async Task<ClipPart?> PartAsync(string path, string what, CancellationToken ct)

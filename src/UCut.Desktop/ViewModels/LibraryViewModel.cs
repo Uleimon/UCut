@@ -46,6 +46,9 @@ internal sealed class ClipCard(LibraryClip clip) : ObservableObject
         OnPropertyChanged(nameof(VideoUri));
     }
 
+    /// <summary>Text big at the top of the video (empty = none). Shows in the video after "Create".</summary>
+    public string ScreenHook { get => Clip.Metadata.ScreenHook ?? ""; set { Clip.Metadata.ScreenHook = string.IsNullOrWhiteSpace(value) ? null : value.Trim(); Dirty = true; } }
+
     public string TikTokCaption { get => Clip.Metadata.TikTok.Caption; set { Clip.Metadata.TikTok.Caption = value; Dirty = true; } }
     public string YouTubeTitle { get => Clip.Metadata.YouTube.Title; set { Clip.Metadata.YouTube.Title = value; Dirty = true; OnPropertyChanged(nameof(Title)); } }
     public string YouTubeDescription { get => Clip.Metadata.YouTube.Description; set { Clip.Metadata.YouTube.Description = value; Dirty = true; } }
