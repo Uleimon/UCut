@@ -373,6 +373,21 @@ internal sealed class LibraryViewModel : ObservableObject
                 RemoveSubtitles([c]);
             }
         }, _ => Selected is not null && !_main.JobRunning);
+        RemoveHookCommand = new RelayCommand(_ =>
+        {
+            if (Selected is { } c && _main.Dialogs.Confirm("Hook entfernen", $"„{c.Title}“ ohne den Hook-Text oben neu machen?\nSchnitt, Untertitel und Texte bleiben."))
+            {
+                RemoveHooks([c]);
+            }
+        }, _ => Selected is not null && !_main.JobRunning);
+        RemoveHooksMarkedCommand = new RelayCommand(_ =>
+        {
+            var cards = _marked.ToList();
+            if (cards.Count > 0 && _main.Dialogs.Confirm("Hook entfernen", $"{cards.Count} Clips ohne Hook-Text oben neu machen?\nSchnitt, Untertitel und Texte bleiben."))
+            {
+                RemoveHooks(cards);
+            }
+        }, _ => _marked.Count > 0 && !_main.JobRunning);
         RemoveSubtitlesMarkedCommand = new RelayCommand(_ =>
         {
             var cards = _marked.ToList();
@@ -425,6 +440,8 @@ internal sealed class LibraryViewModel : ObservableObject
     public RelayCommand SetGameMarkedCommand { get; }
     public RelayCommand RemoveSubtitlesCommand { get; }
     public RelayCommand RemoveSubtitlesMarkedCommand { get; }
+    public RelayCommand RemoveHookCommand { get; }
+    public RelayCommand RemoveHooksMarkedCommand { get; }
     public RelayCommand ChangeGameCommand { get; }
 
     private string _moveToGame = "";
@@ -779,6 +796,27 @@ internal sealed class LibraryViewModel : ObservableObject
     }
 
     /// <summary>Makes the clips again without burnt-in subtitles.</summary>
+    private void RemoveHooks(List<ClipCard> cards)
+    {
+        SaveSelected();
+        var engine = _main.Engine;
+        var clips = cards.Select(c => c.Clip).ToList();
+        Selected = null; // the player lets go of the video, so it can be overwritten
+        _ = _main.RunJobAsync($"Hook entfernen ({clips.Count} Clip(s))", (progress, ct) => engine.RemoveHooksAsync(clips, progress, ct), r =>
+        {
+            foreach (var c in cards)
+            {
+                _all.Remove(c);
+            }
+
+            Refresh();
+            if (cards.Count > 1 || r.Failed > 0)
+            {
+                _main.Dialogs.Info("Hook entfernen", $"{r.Done} Clip(s) sind jetzt ohne Hook" + (r.Failed > 0 ? $", {r.Failed} gingen nicht (siehe Protokoll)." : "."));
+            }
+        });
+    }
+
     private void RemoveSubtitles(List<ClipCard> cards)
     {
         SaveSelected();

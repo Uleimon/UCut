@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using Whisper.net;
 using Whisper.net.Ggml;
 using UCut.Settings;
@@ -126,6 +128,82 @@ public sealed class WhisperTranscriber(WhisperSettings settings, Action<string>?
             }
 
             result.Add(new Word(clean, start, Math.Max(end, start + 0.05)));
+        }
+
+        return CutRepeats(RemoveHallucinations(result));
+    }
+
+    /// <summary>
+    /// Lines Whisper invents on music or silence because German TV subtitles end with them
+    /// ("Untertitel im Auftrag des ZDF für funk, 2017", "Untertitelung des ZDF, 2020", "Amara.org"). Nobody says these on stream.
+    /// </summary>
+    private static readonly Regex[] Hallucinations =
+    [
+        new(@"\bUntertitel(ung|ungen)?\b[^.!?]{0,80}?\b(ZDF|ARD|funk|WDR|NDR|SWR|MDR|BR|HR|RBB|SR|Amara|Auftrag|Community|Mitglieder)\b[^.!?]*[.!?]?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
+        new(@"\b(im Auftrag (des|der) (ZDF|ARD)|(ZDF|funk)[ ,]+20\d\d)\b[^.!?]*[.!?]?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
+        new(@"\bAmara\.org\b[^.!?]*[.!?]?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
+        new(@"\bCopyright\b[^.!?]{0,20}\b(WDR|NDR|SWR|ZDF|ARD|BR|MDR)\b[^.!?]*[.!?]?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
+        new(@"\b(Subtitles|Untertitel) (by|von) [^.!?]*[.!?]?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant),
+    ];
+
+    /// <summary>Drops the words of known Whisper hallucinations (see <see cref="Hallucinations"/>).</summary>
+    internal static List<Word> RemoveHallucinations(List<Word> words)
+    {
+        var text = new StringBuilder();
+        var starts = new List<int>();
+        foreach (var w in words)
+        {
+            starts.Add(text.Length);
+            text.Append(w.Text).Append(' ');
+        }
+
+        var drop = new bool[words.Count];
+        var all = text.ToString();
+        foreach (var regex in Hallucinations)
+        {
+            foreach (Match m in regex.Matches(all))
+            {
+                for (var i = 0; i < words.Count; i++)
+                {
+                    var from = starts[i];
+                    var to = from + words[i].Text.Length;
+                    if (from < m.Index + m.Length && to > m.Index)
+                    {
+                        drop[i] = true;
+                    }
+                }
+            }
+        }
+
+        return words.Where((_, i) => !drop[i]).ToList();
+    }
+
+    /// <summary>
+    /// Whisper sometimes gets stuck and repeats the same word or phrase over and over ("ja ja ja ja ja ja ja ...").
+    /// More than five repeats in a row are cut down to three.
+    /// </summary>
+    internal static List<Word> CutRepeats(List<Word> words)
+    {
+        static string Key(Word w) => new(w.Text.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+        var result = new List<Word>(words);
+        for (var n = 1; n <= 4; n++)
+        {
+            var i = 0;
+            while (i + n <= result.Count)
+            {
+                var repeats = 1;
+                while (i + ((repeats + 1) * n) <= result.Count && Enumerable.Range(0, n).All(k => Key(result[i + k]) == Key(result[i + (repeats * n) + k]) && Key(result[i + k]).Length > 0))
+                {
+                    repeats++;
+                }
+
+                if (repeats > 5)
+                {
+                    result.RemoveRange(i + (3 * n), (repeats - 3) * n);
+                }
+
+                i++;
+            }
         }
 
         return result;

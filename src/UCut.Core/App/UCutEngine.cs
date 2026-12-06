@@ -651,6 +651,47 @@ public sealed class UCutEngine : IDisposable
         return Finish(done, failed, clips.Count, ct, progress);
     }
 
+    /// <summary>"Hook entfernen": the clips are rendered again without the text at the top. Cut, captions and texts stay.</summary>
+    public async Task<BatchResult> RemoveHooksAsync(IReadOnlyList<UCut.Library.LibraryClip> clips, IProgress<BatchProgress>? progress = null, CancellationToken ct = default)
+    {
+        var done = 0;
+        var failed = 0;
+        for (var i = 0; i < clips.Count; i++)
+        {
+            if (ct.IsCancellationRequested)
+            {
+                break;
+            }
+
+            var clip = clips[i];
+            progress?.Report(new BatchProgress(i, clips.Count, clip.Title));
+            try
+            {
+                if (FindOriginal(clip) is null)
+                {
+                    throw new InvalidOperationException("das Original fehlt");
+                }
+
+                clip.Metadata.ScreenHook = null;
+                clip.Metadata.ScreenHookSet = true;
+                clip.Save();
+                await RedoAsync(clip, SameAsBefore(clip.Metadata), ct).ConfigureAwait(false);
+                done++;
+            }
+            catch (Exception ex) when (IsClipError(ex, ct))
+            {
+                failed++;
+                Log.Write($"\"{clip.Title}\": Hook entfernen ging nicht: {ex.Message}");
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+        }
+
+        return Finish(done, failed, clips.Count, ct, progress);
+    }
+
     /// <summary>Options that rebuild a clip the way it was made last time.</summary>
     public static ProcessOptions SameAsBefore(UCut.Metadata.ClipMetadata meta)
     {

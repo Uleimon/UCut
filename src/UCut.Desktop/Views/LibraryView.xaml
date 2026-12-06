@@ -125,6 +125,9 @@
                             <Button Command="{Binding SubtitlesMarkedCommand}" Margin="0,0,8,0" Visibility="{Binding MarkedHasPendingSubtitles, Converter={StaticResource BoolToVis}}">
                                 <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8D2;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Untertitel nachholen"/></StackPanel>
                             </Button>
+                            <Button Command="{Binding RemoveHooksMarkedCommand}" Margin="0,0,8,0" ToolTip="Clips ohne den Hook-Text oben neu machen">
+                                <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8E6;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Hook entfernen"/></StackPanel>
+                            </Button>
                             <Button Command="{Binding RemoveSubtitlesMarkedCommand}" Margin="0,0,8,0" ToolTip="Clips ohne eingebrannte Untertitel neu machen">
                                 <StackPanel Orientation="Horizontal"><TextBlock Text="&#xED1F;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Untertitel entfernen"/></StackPanel>
                             </Button>
@@ -303,6 +306,9 @@
                         <Button Command="{Binding RemoveSubtitlesCommand}" Margin="0,0,8,8" ToolTip="Clip ohne eingebrannte Untertitel neu machen (Schnitt und Texte bleiben)"
                                 Visibility="{Binding Selected.SubtitlesPending, Converter={StaticResource InvBoolToVis}, FallbackValue=Collapsed}">
                             <StackPanel Orientation="Horizontal"><TextBlock Text="&#xED1F;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Untertitel entfernen"/></StackPanel>
+                        </Button>
+                        <Button Command="{Binding RemoveHookCommand}" Margin="0,0,8,8" ToolTip="Clip ohne den Hook-Text oben neu machen (Schnitt, Untertitel und Texte bleiben)">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8E6;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Hook entfernen"/></StackPanel>
                         </Button>
                         <Button Command="{Binding RedoCommand}" Margin="0,0,8,8" ToolTip="Cam von Hand setzen, ohne Cam machen oder Untertitel korrigieren">
                             <StackPanel Orientation="Horizontal">
