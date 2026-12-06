@@ -26,6 +26,7 @@ public sealed class UCutEngine : IDisposable
 {
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
+    private readonly ITranscriber _transcriber;
 
     public UCutEngine(UCutSettings settings, RunLog log, HttpClient? http = null, ITranscriber? transcriber = null, IClipWriter? writer = null)
     {
@@ -46,9 +47,10 @@ public sealed class UCutEngine : IDisposable
         Ffmpeg = new Ffmpeg(settings.FfmpegPath, settings.FfprobePath);
         writer ??= settings.Writer.UseClaude && ClaudeClipWriter.IsAvailable ? new ClaudeClipWriter(settings.Writer.Model) : new TemplateClipWriter();
         UsesClaude = writer is not TemplateClipWriter;
-        Pipeline = new ClipPipeline(settings, Ffmpeg, transcriber ?? (WhisperWorker.ExecutablePath is { } worker
+        _transcriber = transcriber ?? (WhisperWorker.ExecutablePath is { } worker
             ? new IsolatedTranscriber(settings.Whisper, worker, log.Write)
-            : new WhisperTranscriber(settings.Whisper, log.Write)), writer, log.Write)
+            : new WhisperTranscriber(settings.Whisper, log.Write));
+        Pipeline = new ClipPipeline(settings, Ffmpeg, _transcriber, writer, log.Write)
         {
             Trends = UsesClaude && settings.Writer.TrendHashtags
                 ? new ClaudeTrendHashtags(settings.Writer.Model, ClaudeTrendHashtags.DefaultPath(settings.OutputFolder))
@@ -282,6 +284,119 @@ public sealed class UCutEngine : IDisposable
         }
 
         return Finish(done, failed, moments.Count, ct, progress);
+    }
+
+    /// <summary>
+    /// "Zeitraffer-Highlight": one short video from a whole gameplay video. The best scenes where someone talks run
+    /// at normal speed with subtitles, the game in between runs as a short time-lapse, the rest is left out.
+    /// </summary>
+    public async Task<BatchResult> HighlightFromVideoAsync(string video, double targetSeconds, string? wish, string? gameOverride, IProgress<BatchProgress>? progress = null, CancellationToken ct = default)
+    {
+        var info = await Ffmpeg.ProbeAsync(video, ct).ConfigureAwait(false);
+        if (!info.HasAudio)
+        {
+            throw new InvalidDataException("Das Video hat keinen Ton. Für das Zeitraffer-Highlight sucht UClip die Stellen, wo geredet wird.");
+        }
+
+        var name = Path.GetFileName(video);
+        Log.Write($"Zeitraffer-Highlight: {name} ({TimeSpan.FromSeconds(info.DurationSeconds):h\\:mm\\:ss}), Ziel etwa {targetSeconds:0} Sekunden");
+        const double chunk = 600;
+        var chunks = Math.Max(1, (int)Math.Ceiling(info.DurationSeconds / chunk));
+        var steps = (chunks * 2) + 3;
+        var words = new List<UCut.Transcription.Word>();
+        var moments = new List<Moment>();
+        var work = Directory.CreateTempSubdirectory("uclip-hl-");
+        try
+        {
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            for (var i = 0; i < chunks; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var from = i * chunk;
+                var len = Math.Min(chunk, info.DurationSeconds - from);
+                progress?.Report(new BatchProgress(i * 2, steps, $"{name}: Ton durchsuchen {from / 60:0}-{(from + len) / 60:0} min"));
+                var pcm = await Ffmpeg.ReadPcmAsync(video, from, len, 8000, info.AudioTracks.Count, ct).ConfigureAwait(false);
+                moments.AddRange(MomentFinder.Scan(pcm, 8000, from));
+
+                progress?.Report(new BatchProgress((i * 2) + 1, steps, $"{name}: Transkript {from / 60:0}-{(from + len) / 60:0} min"));
+                var wav = Path.Combine(work.FullName, "audio.wav");
+                await ProcessRunner.RunCheckedAsync(Ffmpeg.FfmpegPath,
+                    ["-v", "error", "-y", "-ss", from.ToString("0.###", ci), "-t", len.ToString("0.###", ci), "-i", video,
+                     .. UCut.Media.Ffmpeg.MixAudio(info.AudioTracks.Count), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav], ct: ct).ConfigureAwait(false);
+                var part = await _transcriber.TranscribeAsync(wav, ct).ConfigureAwait(false);
+                words.AddRange(part.Shift(from).Words.Where(w => w.Start >= from - 0.01));
+            }
+        }
+        finally
+        {
+            try
+            {
+                work.Delete(true);
+            }
+            catch (IOException)
+            {
+                // temp only
+            }
+        }
+
+        var scenes = UCut.Highlights.HighlightPlanner.Scenes(words, moments, info.DurationSeconds);
+        Log.Write($"  {words.Count} Wörter, {scenes.Count} Szenen mit Reden oder Lachen/Schreien gefunden.");
+        if (scenes.Count == 0)
+        {
+            Log.Write("  Keine Szenen gefunden (kein Reden, kein Lachen). Kein Highlight-Video.");
+            return Finish(0, 0, 1, ct, progress);
+        }
+
+        var game = await ClipImport.ChooseGameAsync(video, gameOverride, Settings.Games, Games, DateTime.Now, GameAround).ConfigureAwait(false);
+        List<int>? preferred = null;
+        if (ClaudeClipWriter.IsAvailable && Settings.Writer.UseClaude)
+        {
+            progress?.Report(new BatchProgress(chunks * 2, steps, $"{name}: Claude wählt die besten Szenen"));
+            try
+            {
+                preferred = await new UCut.Highlights.ClaudeSceneRanker(Settings.Writer.Model).RankAsync(scenes, game.FolderName, targetSeconds, wish, ct).ConfigureAwait(false);
+                Log.Write($"  Claude findet diese Szenen am besten: {string.Join(", ", preferred)}");
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Log.Write($"  Claude konnte nicht auswählen ({ex.Message}), es zählen Reden, Lachen und laute Stellen.");
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(wish))
+        {
+            Log.Write("  Wunsch wird ignoriert: dafür braucht UClip den Claude-Schlüssel (Einstellungen).");
+        }
+
+        var plan = UCut.Highlights.HighlightPlanner.Plan(scenes, words, info.DurationSeconds, targetSeconds, preferred);
+        foreach (var s in plan.Scenes)
+        {
+            Log.Write($"  Szene {TimeSpan.FromSeconds(s.Start):h\\:mm\\:ss} ({s.Seconds:0} s, {s.Why}): {(s.Text.Length > 80 ? s.Text[..80] + " …" : s.Text)}");
+        }
+
+        Log.Write($"  Highlight-Video: {plan.Scenes.Count} Szenen, {plan.Parts.Count(p => p.Fast)} Zeitraffer, etwa {plan.Seconds:0} Sekunden");
+        var folder = Path.Combine(Settings.OutputFolder, "_Highlights");
+        Directory.CreateDirectory(folder);
+        var condensed = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(video)} (Highlight).mkv");
+        await UCut.Highlights.HighlightRenderer.BuildAsync(Ffmpeg.FfmpegPath, video, info, plan, condensed,
+            (i, n) => progress?.Report(new BatchProgress((chunks * 2) + 1, steps, $"{name}: Teil {i + 1} von {n} zusammenbauen")), ct).ConfigureAwait(false);
+
+        progress?.Report(new BatchProgress((chunks * 2) + 2, steps, $"{name}: Hochformat, Untertitel und Texte"));
+        var outInfo = await Ffmpeg.ProbeAsync(condensed, ct).ConfigureAwait(false);
+        try
+        {
+            var finished = await Pipeline.ProcessAsync(condensed, game, null, new ProcessOptions
+            {
+                Words = plan.Words,
+                Cut = new UCut.Editing.CutPlan(0, outInfo.DurationSeconds, "Zeitraffer-Highlight: alles behalten"),
+            }, ct).ConfigureAwait(false);
+            ClipFinished?.Invoke(finished);
+            return Finish(1, 0, 1, ct, progress);
+        }
+        catch (Exception ex) when (IsClipError(ex, ct))
+        {
+            Log.Write($"Highlight-Video ging nicht: {ex.Message}");
+            return Finish(0, 1, 1, ct, progress);
+        }
     }
 
     /// <summary>

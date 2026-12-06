@@ -41,6 +41,7 @@ public sealed class UCutSettings
     public UploadSettings Upload { get; set; } = new();
     public TabletSettings Tablet { get; set; } = new();
     public AudioSettings Audio { get; set; } = new();
+    public HighlightSettings Highlight { get; set; } = new();
 
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -409,4 +410,17 @@ public sealed class TabletSettings
 
     /// <summary>Six digits the tablet has to type in once. Made when the tablet connection is switched on.</summary>
     public string Code { get; set; } = "";
+}
+
+/// <summary>"Zeitraffer-Highlight": one short video from a whole gameplay video.</summary>
+public sealed class HighlightSettings
+{
+    /// <summary>Ask "Clips or Zeitraffer-Highlight?" whenever videos are added.</summary>
+    public bool AskOnImport { get; set; } = true;
+
+    /// <summary>Last choice on the import page: "clips" or "highlight".</summary>
+    public string Mode { get; set; } = "clips";
+
+    /// <summary>About how long the highlight video gets.</summary>
+    public int Seconds { get; set; } = 60;
 }

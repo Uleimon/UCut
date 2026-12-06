@@ -1,0 +1,108 @@
+using UCut.Analysis;
+using UCut.Highlights;
+using UCut.Media;
+using UCut.Transcription;
+
+namespace UCut.Tests;
+
+public class HighlightTests
+{
+    private static List<Word> Talk(double start, params string[] words) =>
+        words.Select((w, i) => new Word(w, start + (i * 0.4), start + (i * 0.4) + 0.35)).ToList();
+
+    private static readonly List<Word> Words =
+    [
+        .. Talk(30, "okay", "wir", "gehen", "da", "jetzt", "rein"),
+        .. Talk(200, "was", "war", "das", "denn", "bitte!"),
+        .. Talk(600, "ja"),
+        .. Talk(900, "nein", "nein", "lauf", "lauf", "der", "ist", "direkt", "hinter", "uns!"),
+    ];
+
+    [Fact]
+    public void Szenen_entstehen_aus_Reden_und_lauten_Stellen()
+    {
+        var moments = new List<Moment> { new(902, 0, 0, 3, "Lachen"), new(450, 0, 0, 2, "deutlich lauter") };
+        var scenes = HighlightPlanner.Scenes(Words, moments, 1200);
+        Assert.Equal(5, scenes.Count);
+        Assert.Contains(scenes, s => s.Text == "" && s.Start < 450 && s.End > 450);
+        var scary = scenes.Single(s => s.Text.StartsWith("nein", StringComparison.Ordinal));
+        Assert.Contains("Lachen", scary.Why, StringComparison.Ordinal);
+        Assert.True(scary.Score > scenes.Single(s => s.Text == "ja").Score);
+    }
+
+    [Fact]
+    public void Plan_haelt_die_Laenge_und_wechselt_Zeitraffer_und_normal()
+    {
+        var scenes = HighlightPlanner.Scenes(Words, [new(902, 0, 0, 3, "Lachen")], 1200);
+        var plan = HighlightPlanner.Plan(scenes, Words, 1200, 12);
+        Assert.InRange(plan.Seconds, 3, 13);
+        Assert.True(plan.Parts[0].Fast);                        // start: game in time-lapse
+        for (var i = 1; i < plan.Parts.Count; i++)
+        {
+            Assert.Equal(plan.Parts[i - 1].End, plan.Parts[i].Start, 3); // no holes, in order
+            Assert.False(plan.Parts[i - 1].Fast && plan.Parts[i].Fast);
+        }
+
+        Assert.Contains(plan.Scenes, s => s.Text.StartsWith("nein", StringComparison.Ordinal)); // the best scene is in
+        Assert.All(plan.Parts.Where(p => p.Fast), p => Assert.InRange(p.OutputSeconds, 0.3, 2.51));
+    }
+
+    [Fact]
+    public void Woerter_landen_an_der_richtigen_Stelle_im_Highlight()
+    {
+        var scenes = HighlightPlanner.Scenes(Words, [], 1200);
+        var plan = HighlightPlanner.Plan(scenes, Words, 1200, 600);
+        Assert.Equal(Words.Count, plan.Words.Count);
+        var outPos = 0.0;
+        foreach (var p in plan.Parts)
+        {
+            if (!p.Fast)
+            {
+                var first = Words.First(w => w.Start >= p.Start);
+                Assert.Equal(outPos + (first.Start - p.Start), plan.Words.First(w => w.Text == first.Text).Start, 3);
+                break;
+            }
+
+            outPos += p.OutputSeconds;
+        }
+
+        Assert.True(plan.Words.Zip(plan.Words.Skip(1)).All(x => x.First.Start <= x.Second.Start));
+        Assert.True(plan.Words[^1].End <= plan.Seconds + 0.01);
+    }
+
+    [Fact]
+    public void Claude_Auswahl_geht_vor()
+    {
+        var scenes = HighlightPlanner.Scenes(Words, [], 1200);
+        var ja = scenes.FindIndex(s => s.Text == "ja");
+        var plan = HighlightPlanner.Plan(scenes, Words, 1200, 4, [ja]);
+        Assert.Equal("ja", plan.Scenes[0].Text);
+    }
+
+    [Fact]
+    public void Zeitraffer_dauert_hoechstens_zweieinhalb_Sekunden()
+    {
+        Assert.Equal(1800 / 2.5, HighlightPlanner.FastSpeed(1800), 3);
+        Assert.Equal(4, HighlightPlanner.FastSpeed(3), 3);
+    }
+
+    [Fact]
+    public void Zeitraffer_Teil_ist_stumm_und_schnell()
+    {
+        var info = new VideoInfo(1920, 1080, 1200, true) { AudioTracks = ["Mix", "Mic", "Game"], FrameRate = 60 };
+        var args = HighlightRenderer.PartArgs("in.mp4", info, new HighlightPart(100, 400, 150), "p.mkv");
+        Assert.Contains("nokey", args);
+        Assert.Contains("anullsrc=r=48000:cl=stereo", args);
+        Assert.Equal(3, args.Count(a => a == "1:a:0"));
+        Assert.Contains(args, a => a.StartsWith("setpts=(PTS-STARTPTS)/150,fps=60", StringComparison.Ordinal));
+        var normal = HighlightRenderer.PartArgs("in.mp4", info, new HighlightPart(400, 410, 1), "p.mkv");
+        Assert.Contains("0:a:2", normal);
+        Assert.DoesNotContain("nokey", normal);
+    }
+
+    [Fact]
+    public void Claude_Antwort_wird_gelesen()
+    {
+        Assert.Equal([2, 0], ClaudeSceneRanker.ParsePicks("{\"picks\":[2,0,2,9]}", 3));
+    }
+}

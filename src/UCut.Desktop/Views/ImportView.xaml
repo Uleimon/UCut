@@ -5,6 +5,7 @@
     <UserControl.Resources>
         <local:BoolToVisibilityConverter x:Key="BoolToVis"/>
         <local:BoolToVisibilityConverter x:Key="InvBoolToVis" Invert="True"/>
+        <local:EqualsConverter x:Key="Eq"/>
     </UserControl.Resources>
     <DockPanel Margin="24,20">
         <StackPanel DockPanel.Dock="Top">
@@ -26,6 +27,28 @@
                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE768;" Style="{StaticResource Icon}" Foreground="White" Margin="0,0,8,0"/><TextBlock Text="Fertig machen" Foreground="White"/></StackPanel>
                 </Button>
             </WrapPanel>
+            <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource H2}" Text="Was soll daraus werden?"/>
+                    <WrapPanel Margin="0,4,0,6">
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="mode" Content="✂ Clips (wie bisher)" IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=clips}"/>
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="mode" Content="⏩ Zeitraffer-Highlight" IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=highlight}"/>
+                        <CheckBox Content="Jedes Mal fragen, wenn ich Videos hinzufüge" IsChecked="{Binding AskOnImport}" VerticalAlignment="Center" Margin="16,0,0,8"/>
+                    </WrapPanel>
+                    <StackPanel Visibility="{Binding IsHighlight, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                   Text="Aus jeder Aufnahme wird EIN kurzes Video: Das Spiel läuft im Zeitraffer, sobald du redest wird es normal mit Untertiteln, danach wieder Zeitraffer. Nur die besten Szenen kommen rein (Reden, Lachen, Schreien; mit Claude-Schlüssel sucht Claude die besten aus). Hochformat, Logo, Hook und Musik wie bei Clips."/>
+                        <WrapPanel>
+                            <TextBlock Text="Länge etwa" VerticalAlignment="Center" Margin="0,0,8,8"/>
+                            <ComboBox ItemsSource="{Binding LengthChoices}" SelectedItem="{Binding HighlightSeconds}" Width="80" Margin="0,0,8,8"/>
+                            <TextBlock Text="Sekunden" VerticalAlignment="Center" Margin="0,0,24,8"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Subtle}" Text="Was soll unbedingt rein? (frei lassen = automatisch; braucht den Claude-Schlüssel)" Margin="0,0,0,3"/>
+                        <TextBox Text="{Binding HighlightWish, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Zum Beispiel: alle Stellen, wo ich mich erschrecke · wenn wir gewinnen"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
             <Border Style="{StaticResource Card}" Margin="0,0,0,16">
                 <StackPanel>
                     <TextBlock Style="{StaticResource H2}" Text="Langes Video: Momente finden"/>
