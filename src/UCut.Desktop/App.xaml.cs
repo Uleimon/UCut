@@ -148,6 +148,7 @@ public partial class App : Application
                 Console.Out.WriteLine($"effects ok: {main.CutRoom.EffectRows.Count} effect(s), {main.CutRoom.Library.Count} meme file(s)");
                 Console.Out.WriteLine($"cutroom ok: {main.CutRoom.Segments.Count} segment(s), {main.CutRoom.Tracks.Count} track(s)");
 
+                main.Engine.Settings.Highlight.AskOnImport = false; // no "Clips or Zeitraffer-Highlight?" box in the test
                 main.AddFiles([video]);
                 window.UpdateLayout();
                 await Task.Delay(500);
