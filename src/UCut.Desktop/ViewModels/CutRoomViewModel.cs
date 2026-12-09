@@ -135,7 +135,18 @@ internal sealed partial class CutRoomViewModel : ObservableObject
                 await OpenAsync(f[0]);
             }
         });
-        ResetTransformCommand = new RelayCommand(_ => EditTransform(t => { t.Scale = 1; t.X = 0; t.Y = 0; t.Rotation = 0; }, coalesce: false), _ => HasProject);
+        InitKeyframeCommands();
+        ResetTransformCommand = new RelayCommand(_ =>
+        {
+            if (TransformTarget is { } seg)
+            {
+                PushUndo();
+                seg.Keyframes.Clear();
+                (seg.Scale, seg.X, seg.Y, seg.Rotation) = (1, 0, 0, 0);
+                NotifyTransform();
+                SaveProjectSoon();
+            }
+        }, _ => HasProject);
         TransformToAllCommand = new RelayCommand(_ =>
         {
             var i = SelectedSegmentOrPlayhead();
@@ -338,6 +349,7 @@ internal sealed partial class CutRoomViewModel : ObservableObject
                 }
             }
 
+            project.FrameRate = info.FrameRate;
             _project = project;
             _undo.Clear();
             _redo.Clear();
@@ -469,52 +481,148 @@ internal sealed partial class CutRoomViewModel : ObservableObject
 
     private DateTime _lastTransformEdit;
 
-    /// <summary>The piece whose "Bewegung" is shown and changed: the selected one, else the one under the playhead.</summary>
-    private EditSegment? TransformTarget => _project is { } p && SelectedSegmentOrPlayhead() is var i and >= 0 && i < p.Segments.Count ? p.Segments[i] : null;
+    /// <summary>The piece whose "Bewegung" is shown and changed: the one under the playhead (like Premiere), else the selected one.</summary>
+    private EditSegment? TransformTarget => TransformAtPlayhead
+        ?? (_project is { } p && SelectedSegmentOrPlayhead() is var i and >= 0 && i < p.Segments.Count ? p.Segments[i] : null);
 
-    /// <summary>Zoom, position and rotation of the piece under the playhead (for the preview).</summary>
+    /// <summary>The piece under the playhead (for the preview).</summary>
     public EditSegment? TransformAtPlayhead => _project is { } p && p.Locate(Playhead).Segment is var i and >= 0 ? p.Segments[i] : null;
+
+    /// <summary>Zoom, position and rotation right now (keyframes blended).</summary>
+    public TransformState CurrentTransform => TransformTarget?.TransformAt(PlayheadSourceTime) ?? TransformState.Identity;
 
     /// <summary>Premiere-like "Skalierung" in percent.</summary>
     public double TransformScale
     {
-        get => (TransformTarget?.Scale ?? 1) * 100;
+        get => CurrentTransform.Scale * 100;
         set => EditTransform(t => t.Scale = Math.Clamp(value, 10, 500) / 100);
     }
 
     /// <summary>Position: shift in percent of the frame (0 = centred).</summary>
     public double TransformX
     {
-        get => (TransformTarget?.X ?? 0) * 100;
+        get => CurrentTransform.X * 100;
         set => EditTransform(t => t.X = Math.Clamp(value, -150, 150) / 100);
     }
 
     public double TransformY
     {
-        get => (TransformTarget?.Y ?? 0) * 100;
+        get => CurrentTransform.Y * 100;
         set => EditTransform(t => t.Y = Math.Clamp(value, -150, 150) / 100);
     }
 
     public double TransformRotation
     {
-        get => TransformTarget?.Rotation ?? 0;
+        get => CurrentTransform.Rotation;
         set => EditTransform(t => t.Rotation = Math.Clamp(value, -180, 180));
     }
 
-    public string TransformTargetText => _project is null ? "" : SelectedSegmentOrPlayhead() is var i and >= 0 ? $"Stück {i + 1} von {_project.Segments.Count}" : "";
+    public string TransformTargetText => _project is null ? "" : _project.Locate(Playhead).Segment is var i and >= 0 ? $"Stück {i + 1} von {_project.Segments.Count}" : "";
 
-    /// <summary>Moves the picture by a mouse drag (fractions of the frame).</summary>
-    public void DragTransform(double dx, double dy) => EditTransform(t => { t.X = Math.Clamp(t.X + dx, -1.5, 1.5); t.Y = Math.Clamp(t.Y + dy, -1.5, 1.5); });
+    /// <summary>Sets the whole transform at once (free transform box in the preview).</summary>
+    public void SetTransform(TransformState v) => EditTransform(t =>
+    {
+        t.Scale = Math.Clamp(v.Scale, 0.1, 5);
+        t.X = Math.Clamp(v.X, -1.5, 1.5);
+        t.Y = Math.Clamp(v.Y, -1.5, 1.5);
+        t.Rotation = Math.Clamp(v.Rotation, -180, 180);
+    });
 
     /// <summary>Zooms by a mouse wheel step.</summary>
     public void WheelTransform(double factor) => EditTransform(t => t.Scale = Math.Clamp(t.Scale * factor, 0.1, 5));
 
-    /// <summary>
-    /// Changes the transform of the target piece. Quick changes in a row (dragging a slider or the picture) are one undo step.
-    /// </summary>
-    private void EditTransform(Action<EditSegment> change, bool coalesce = true)
+    // ----- keyframes (Premiere: stopwatch on = every change makes or changes a keyframe at the playhead) -----
+
+    private double KeyTolerance => 0.6 / Math.Max(10, _project?.FrameRate ?? 30);
+
+    private TransformKey? KeyAtPlayhead => TransformTarget?.Keyframes.FirstOrDefault(k => Math.Abs(k.Time - PlayheadSourceTime) <= KeyTolerance);
+
+    public bool HasKeyframes => TransformTarget?.Animated == true;
+
+    public bool IsOnKeyframe => KeyAtPlayhead is not null;
+
+    public string KeyframeText => TransformTarget is not { } seg ? ""
+        : seg.Keyframes.Count == 0 ? "Keine Keyframes: Bewegung gilt für das ganze Stück."
+        : $"{seg.Keyframes.Count} Keyframe(s) in diesem Stück{(IsOnKeyframe ? " · du stehst auf einem" : "")}. Ändern setzt automatisch einen Keyframe hier.";
+
+    public RelayCommand AddKeyframeCommand { get; private set; } = null!;
+    public RelayCommand DeleteKeyframeCommand { get; private set; } = null!;
+    public RelayCommand ClearKeyframesCommand { get; private set; } = null!;
+    public RelayCommand PrevKeyframeCommand { get; private set; } = null!;
+    public RelayCommand NextKeyframeCommand { get; private set; } = null!;
+
+    private void InitKeyframeCommands()
     {
-        if (_project is null || TransformTarget is null)
+        AddKeyframeCommand = new RelayCommand(_ => EditTransform(_ => { }, coalesce: false, forceKey: true), _ => HasProject);
+        DeleteKeyframeCommand = new RelayCommand(_ =>
+        {
+            if (TransformTarget is { } seg && KeyAtPlayhead is { } k)
+            {
+                PushUndo();
+                seg.Keyframes.Remove(k);
+                if (seg.Keyframes.Count == 0)
+                {
+                    seg.Scale = k.Scale;
+                    seg.X = k.X;
+                    seg.Y = k.Y;
+                    seg.Rotation = k.Rotation;
+                }
+
+                NotifyTransform();
+                SaveProjectSoon();
+            }
+        }, _ => HasProject);
+        ClearKeyframesCommand = new RelayCommand(_ =>
+        {
+            if (TransformTarget is { Animated: true } seg)
+            {
+                PushUndo();
+                var now = seg.TransformAt(PlayheadSourceTime);
+                seg.Keyframes.Clear();
+                (seg.Scale, seg.X, seg.Y, seg.Rotation) = (now.Scale, now.X, now.Y, now.Rotation);
+                NotifyTransform();
+                SaveProjectSoon();
+            }
+        }, _ => HasProject);
+        PrevKeyframeCommand = new RelayCommand(_ => JumpToKey(-1), _ => HasProject);
+        NextKeyframeCommand = new RelayCommand(_ => JumpToKey(1), _ => HasProject);
+    }
+
+    private void JumpToKey(int dir)
+    {
+        if (_project is null || TransformTarget is not { Animated: true } seg)
+        {
+            return;
+        }
+
+        var now = PlayheadSourceTime;
+        var key = dir < 0
+            ? seg.Keyframes.Where(k => k.Time < now - KeyTolerance).OrderByDescending(k => k.Time).FirstOrDefault()
+            : seg.Keyframes.Where(k => k.Time > now + KeyTolerance).OrderBy(k => k.Time).FirstOrDefault();
+        if (key is null || _project.ToTimeline(Math.Clamp(key.Time, seg.In, seg.Out - 0.001)) is not { } tl)
+        {
+            return;
+        }
+
+        ClickTimeline(tl * _pps, false);
+    }
+
+    private void PushUndo()
+    {
+        if (_project is not null)
+        {
+            _undo.Push(_project.Clone());
+            _redo.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Changes the transform of the piece under the playhead. With keyframes the change goes into the keyframe at the playhead
+    /// (made when there is none), otherwise into the whole piece. Quick changes in a row are one undo step.
+    /// </summary>
+    private void EditTransform(Action<ITransform> change, bool coalesce = true, bool forceKey = false)
+    {
+        if (_project is null || TransformTarget is not { } seg)
         {
             return;
         }
@@ -522,12 +630,28 @@ internal sealed partial class CutRoomViewModel : ObservableObject
         var now = DateTime.UtcNow;
         if (!coalesce || now - _lastTransformEdit > TimeSpan.FromSeconds(1.2))
         {
-            _undo.Push(_project.Clone());
-            _redo.Clear();
+            PushUndo();
         }
 
         _lastTransformEdit = coalesce ? now : default;
-        change(TransformTarget);
+        ITransform target = seg;
+        if (seg.Animated || forceKey)
+        {
+            if (KeyAtPlayhead is { } existing)
+            {
+                target = existing;
+            }
+            else
+            {
+                var at = seg.TransformAt(PlayheadSourceTime);
+                var key = new TransformKey { Time = Math.Clamp(PlayheadSourceTime, seg.In, seg.Out), Scale = at.Scale, X = at.X, Y = at.Y, Rotation = at.Rotation };
+                seg.Keyframes.Add(key);
+                seg.Keyframes.Sort((x, y) => x.Time.CompareTo(y.Time));
+                target = key;
+            }
+        }
+
+        change(target);
         NotifyTransform();
         SaveProjectSoon();
     }
@@ -545,6 +669,9 @@ internal sealed partial class CutRoomViewModel : ObservableObject
         _saveTimer.Start();
     }
 
+    /// <summary>The view calls this while playing so sliders and the box follow the keyframes.</summary>
+    public void RefreshTransform() => NotifyTransform();
+
     private void NotifyTransform()
     {
         OnPropertyChanged(nameof(TransformScale));
@@ -552,6 +679,9 @@ internal sealed partial class CutRoomViewModel : ObservableObject
         OnPropertyChanged(nameof(TransformY));
         OnPropertyChanged(nameof(TransformRotation));
         OnPropertyChanged(nameof(TransformTargetText));
+        OnPropertyChanged(nameof(HasKeyframes));
+        OnPropertyChanged(nameof(IsOnKeyframe));
+        OnPropertyChanged(nameof(KeyframeText));
         TransformChanged?.Invoke();
     }
 

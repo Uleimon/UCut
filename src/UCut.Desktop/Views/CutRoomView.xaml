@@ -102,11 +102,19 @@
                     <Border Background="Black" CornerRadius="10" ClipToBounds="True">
                         <Grid x:Name="Stage" ClipToBounds="True" Background="Black" Cursor="SizeAll"
                               MouseLeftButtonDown="OnStageDown" MouseMove="OnStageMove" MouseLeftButtonUp="OnStageUp" MouseWheel="OnStageWheel" SizeChanged="OnStageSize"
-                              ToolTip="Bild ziehen = verschieben · Mausrad = zoomen (wie in Premiere unter „Bewegung“)">
+                              ToolTip="Strg+T = Transformieren: Ecken ziehen = größer/kleiner, neben den Ecken ziehen = drehen, innen ziehen = verschieben · Mausrad = zoomen">
                             <Border x:Name="Frame" ClipToBounds="True" HorizontalAlignment="Center" VerticalAlignment="Center">
                             <MediaElement x:Name="Player" RenderTransformOrigin="0.5,0.5" Source="{Binding SourceUri}" LoadedBehavior="Manual" UnloadedBehavior="Pause" ScrubbingEnabled="True" Volume="{Binding Volume, Source={x:Static local:Sound.Current}, Mode=OneWay}"
                                           Stretch="Fill" MediaOpened="OnMediaOpened"/>
                             </Border>
+                            <Canvas x:Name="BoxCanvas" IsHitTestVisible="False" Visibility="Collapsed">
+                                <Polygon x:Name="BoxOutline" Stroke="{StaticResource AccentBrush}" StrokeThickness="2" StrokeDashArray="4 3"/>
+                                <Ellipse x:Name="H0" Width="14" Height="14" Fill="White" Stroke="{StaticResource AccentBrush}" StrokeThickness="2"/>
+                                <Ellipse x:Name="H1" Width="14" Height="14" Fill="White" Stroke="{StaticResource AccentBrush}" StrokeThickness="2"/>
+                                <Ellipse x:Name="H2" Width="14" Height="14" Fill="White" Stroke="{StaticResource AccentBrush}" StrokeThickness="2"/>
+                                <Ellipse x:Name="H3" Width="14" Height="14" Fill="White" Stroke="{StaticResource AccentBrush}" StrokeThickness="2"/>
+                                <Ellipse x:Name="HCentre" Width="8" Height="8" Fill="{StaticResource AccentBrush}"/>
+                            </Canvas>
                             <MediaElement x:Name="MusicPlayer" Source="{Binding MusicUri}" LoadedBehavior="Manual" UnloadedBehavior="Stop" Visibility="Collapsed"/>
                         </Grid>
                     </Border>
@@ -120,7 +128,11 @@
                                     <TextBlock DockPanel.Dock="Right" Style="{StaticResource Subtle}" Text="{Binding TransformTargetText}" VerticalAlignment="Center"/>
                                     <TextBlock Style="{StaticResource H2}" Text="Bewegung"/>
                                 </DockPanel>
-                                <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,6" Text="Gilt für das markierte Stück. Im Bild: ziehen = verschieben, Mausrad = zoomen."/>
+                                <ToggleButton x:Name="FreeButton" Style="{StaticResource SwitchButton}" Click="OnFreeClick" Margin="0,0,0,6" HorizontalAlignment="Stretch" Padding="8,6"
+                                              ToolTip="Rahmen mit Anfassern ums Video (wie Strg+T in Premiere/Photoshop). Esc beendet.">
+                                    <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE7AD;" Style="{StaticResource Icon}" Margin="0,0,8,0"/><TextBlock Text="Transformieren (Strg+T)"/></StackPanel>
+                                </ToggleButton>
+                                <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,6" Text="Im Bild: innen ziehen = verschieben, Ecke ziehen = größer/kleiner, neben der Ecke ziehen = drehen (Shift = 15°-Schritte), Mausrad = zoomen."/>
                                 <DockPanel><TextBlock DockPanel.Dock="Right" Width="52" TextAlignment="Right" Text="{Binding TransformScale, StringFormat={}{0:0} %}"/><TextBlock Style="{StaticResource Subtle}" Text="Skalierung"/></DockPanel>
                                 <Slider Minimum="10" Maximum="400" Value="{Binding TransformScale}" Focusable="False" IsMoveToPointEnabled="True" SmallChange="1" LargeChange="10" Margin="0,2,0,6"/>
                                 <DockPanel><TextBlock DockPanel.Dock="Right" Width="52" TextAlignment="Right" Text="{Binding TransformX, StringFormat={}{0:0} %}"/><TextBlock Style="{StaticResource Subtle}" Text="Position links/rechts"/></DockPanel>
@@ -129,6 +141,15 @@
                                 <Slider Minimum="-100" Maximum="100" Value="{Binding TransformY}" Focusable="False" IsMoveToPointEnabled="True" Margin="0,2,0,6"/>
                                 <DockPanel><TextBlock DockPanel.Dock="Right" Width="52" TextAlignment="Right" Text="{Binding TransformRotation, StringFormat={}{0:0}°}"/><TextBlock Style="{StaticResource Subtle}" Text="Drehung"/></DockPanel>
                                 <Slider Minimum="-180" Maximum="180" Value="{Binding TransformRotation}" Focusable="False" IsMoveToPointEnabled="True" Margin="0,2,0,8"/>
+                                <TextBlock Style="{StaticResource H2}" Text="Keyframes" Margin="0,4,0,2" FontSize="14"/>
+                                <TextBlock Style="{StaticResource Subtle}" TextWrapping="Wrap" Text="{Binding KeyframeText}" Margin="0,0,0,6"/>
+                                <WrapPanel Margin="0,0,0,8">
+                                    <Button Command="{Binding PrevKeyframeCommand}" ToolTip="Zum vorigen Keyframe" Margin="0,0,4,4" Content="◀"/>
+                                    <Button Command="{Binding AddKeyframeCommand}" ToolTip="Keyframe hier setzen: merkt sich Zoom, Position und Drehung an dieser Stelle" Margin="0,0,4,4" Content="◆ Keyframe"/>
+                                    <Button Command="{Binding NextKeyframeCommand}" ToolTip="Zum nächsten Keyframe" Margin="0,0,4,4" Content="▶"/>
+                                    <Button Command="{Binding DeleteKeyframeCommand}" ToolTip="Keyframe an dieser Stelle löschen" Margin="0,0,4,4" Content="Keyframe löschen"/>
+                                    <Button Command="{Binding ClearKeyframesCommand}" ToolTip="Alle Keyframes dieses Stücks löschen" Margin="0,0,0,4" Content="Alle löschen"/>
+                                </WrapPanel>
                                 <WrapPanel>
                                     <Button Content="Zurücksetzen" Command="{Binding ResetTransformCommand}" Margin="0,0,8,0"/>
                                     <Button Content="Für alle Stücke" Command="{Binding TransformToAllCommand}" ToolTip="Zoom, Position und Drehung dieses Stücks auf alle Stücke übertragen"/>

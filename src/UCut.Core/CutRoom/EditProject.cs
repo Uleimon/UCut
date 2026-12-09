@@ -4,8 +4,35 @@ using UCut.Settings;
 
 namespace UCut.CutRoom;
 
+/// <summary>Zoom, position and rotation (Premiere's "Bewegung").</summary>
+public interface ITransform
+{
+    double Scale { get; set; }
+    double X { get; set; }
+    double Y { get; set; }
+    double Rotation { get; set; }
+}
+
+/// <summary>Transform at one moment of a piece (like a Premiere keyframe). Time = source seconds, so splitting keeps it in place.</summary>
+public sealed class TransformKey : ITransform
+{
+    public double Time { get; set; }
+    public double Scale { get; set; } = 1.0;
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Rotation { get; set; }
+}
+
+/// <summary>A transform value at one moment (the result of interpolating keyframes).</summary>
+public readonly record struct TransformState(double Scale, double X, double Y, double Rotation)
+{
+    public static readonly TransformState Identity = new(1, 0, 0, 0);
+
+    public bool IsIdentity => Math.Abs(Scale - 1) <= 0.001 && Math.Abs(X) <= 0.0005 && Math.Abs(Y) <= 0.0005 && Math.Abs(Rotation) <= 0.05;
+}
+
 /// <summary>A piece of the source video that stays in the cut (source times in seconds).</summary>
-public sealed class EditSegment
+public sealed class EditSegment : ITransform
 {
     public double In { get; set; }
     public double Out { get; set; }
@@ -22,7 +49,50 @@ public sealed class EditSegment
     /// <summary>Rotation in degrees, clockwise.</summary>
     public double Rotation { get; set; }
 
-    public bool HasTransform => Math.Abs(Scale - 1) > 0.001 || Math.Abs(X) > 0.0005 || Math.Abs(Y) > 0.0005 || Math.Abs(Rotation) > 0.05;
+    /// <summary>Keyframes (source time order). When there are any, they decide the transform and the fixed values above are not used.</summary>
+    public List<TransformKey> Keyframes { get; set; } = [];
+
+    public bool Animated => Keyframes.Count > 0;
+
+    public bool HasTransform => Animated || !new TransformState(Scale, X, Y, Rotation).IsIdentity;
+
+    /// <summary>Transform at a source time: the fixed values, or the keyframes smoothly blended (ease in/out like Premiere's "Bezier").</summary>
+    public TransformState TransformAt(double sourceTime)
+    {
+        if (Keyframes.Count == 0)
+        {
+            return new TransformState(Scale, X, Y, Rotation);
+        }
+
+        var k = Keyframes.OrderBy(x => x.Time).ToList();
+        if (sourceTime <= k[0].Time)
+        {
+            return State(k[0]);
+        }
+
+        for (var i = 0; i < k.Count - 1; i++)
+        {
+            if (sourceTime < k[i + 1].Time)
+            {
+                var u = Ease((sourceTime - k[i].Time) / Math.Max(1e-6, k[i + 1].Time - k[i].Time));
+                return new TransformState(
+                    Lerp(k[i].Scale, k[i + 1].Scale, u), Lerp(k[i].X, k[i + 1].X, u), Lerp(k[i].Y, k[i + 1].Y, u), Lerp(k[i].Rotation, k[i + 1].Rotation, u));
+            }
+        }
+
+        return State(k[^1]);
+    }
+
+    private static TransformState State(TransformKey k) => new(k.Scale, k.X, k.Y, k.Rotation);
+
+    private static double Lerp(double a, double b, double u) => a + ((b - a) * u);
+
+    /// <summary>Smooth start and stop (smoothstep).</summary>
+    public static double Ease(double u)
+    {
+        u = Math.Clamp(u, 0, 1);
+        return u * u * (3 - (2 * u));
+    }
 
     /// <summary>Copies zoom, position and rotation from another piece.</summary>
     public void CopyTransform(EditSegment other)
@@ -31,6 +101,7 @@ public sealed class EditSegment
         X = other.X;
         Y = other.Y;
         Rotation = other.Rotation;
+        Keyframes = other.Keyframes.Select(k => new TransformKey { Time = k.Time, Scale = k.Scale, X = k.X, Y = k.Y, Rotation = k.Rotation }).ToList();
     }
 }
 
@@ -67,6 +138,9 @@ public sealed class EditProject
     public double SourceDuration { get; set; }
     public int Width { get; set; }
     public int Height { get; set; }
+
+    /// <summary>Frames per second of the source (keyframe zooms are computed per frame).</summary>
+    public double FrameRate { get; set; } = 30;
     public List<EditSegment> Segments { get; set; } = [];
     public List<AudioTrackSettings> Tracks { get; set; } = [];
     public MusicTrack? Music { get; set; }
@@ -86,6 +160,7 @@ public sealed class EditProject
         SourceDuration = info.DurationSeconds,
         Width = info.Width,
         Height = info.Height,
+        FrameRate = info.FrameRate,
         Segments = [new EditSegment { In = 0, Out = info.DurationSeconds }],
         Tracks = info.AudioTracks.Select(n => new AudioTrackSettings { Name = n }).ToList(),
     };
@@ -143,7 +218,9 @@ public sealed class EditProject
             return false;
         }
 
-        Segments.Insert(i + 1, new EditSegment { In = src, Out = seg.Out, Scale = seg.Scale, X = seg.X, Y = seg.Y, Rotation = seg.Rotation });
+        var second = new EditSegment { In = src, Out = seg.Out };
+        second.CopyTransform(seg);
+        Segments.Insert(i + 1, second);
         seg.Out = src;
         return true;
     }

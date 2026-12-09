@@ -149,3 +149,44 @@ public class CutRoomTransformTests
         Assert.Equal(0.2, p.Segments[1].X);
     }
 }
+
+public class CutRoomKeyframeTests
+{
+    private static UCut.CutRoom.EditSegment Seg() => new()
+    {
+        In = 10, Out = 20,
+        Keyframes = [new() { Time = 12 }, new() { Time = 14, Scale = 3, Y = 0.6 }],
+    };
+
+    [Fact]
+    public void Keyframes_werden_weich_ueberblendet()
+    {
+        var s = Seg();
+        Assert.Equal(1, s.TransformAt(11).Scale);
+        Assert.Equal(2, s.TransformAt(13).Scale, 3);          // halfway, smoothstep(0.5) = 0.5
+        Assert.True(s.TransformAt(12.5).Scale < 1.5);         // slow start
+        Assert.Equal(3, s.TransformAt(19).Scale);
+        Assert.Equal(0.6, s.TransformAt(19).Y, 3);
+    }
+
+    [Fact]
+    public void Keyframe_Zoom_kommt_in_den_Export()
+    {
+        var p = new UCut.CutRoom.EditProject { Source = "in.mp4", SourceDuration = 30, Width = 1080, Height = 1920, FrameRate = 60, Segments = [Seg()] };
+        var args = UCut.CutRoom.EditRenderer.BuildArguments(p, new UCut.CutRoom.ExportOptions(), "out.mp4");
+        var graph = args[args.IndexOf("-filter_complex") + 1];
+        Assert.Contains("fps=60,perspective=", graph, StringComparison.Ordinal);
+        Assert.Contains("eval=frame", graph, StringComparison.Ordinal);
+        Assert.Contains("(in/60+10)", graph, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Teilen_behaelt_Keyframes_an_ihrer_Stelle()
+    {
+        var p = new UCut.CutRoom.EditProject { SourceDuration = 30, Segments = [Seg()] };
+        p.Segments[0].In = 0;
+        Assert.True(p.SplitAt(13));
+        Assert.Equal(2, p.Segments[1].Keyframes.Count);
+        Assert.Equal(p.Segments[0].TransformAt(13).Scale, p.Segments[1].TransformAt(13).Scale, 6);
+    }
+}

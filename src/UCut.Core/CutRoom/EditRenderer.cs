@@ -76,7 +76,8 @@ public static class EditRenderer
             {
                 var seg = p.Segments[i];
                 var trim = $"[0:v]trim=start={F(seg.In)}:end={F(seg.Out)},setpts=PTS-STARTPTS";
-                g.Append(seg.HasTransform ? TransformFilter(trim, seg, p.Width, p.Height, i) : $"{trim}[v{i}];");
+                g.Append(seg.Animated ? KeyframeFilter(trim, seg, p.Width, p.Height, p.FrameRate, i)
+                    : seg.HasTransform ? TransformFilter(trim, seg, p.Width, p.Height, i) : $"{trim}[v{i}];");
             }
 
             for (var i = 0; i < n; i++)
@@ -211,6 +212,57 @@ public static class EditRenderer
         return string.Create(ci,
             $"{trimmed},split[t{i}a][t{i}b];[t{i}a]drawbox=x=0:y=0:w=iw:h=ih:c=black:t=fill,setsar=1[t{i}bg];" +
             $"[t{i}b]scale={w}:{h},setsar=1,format=rgba{rot}[t{i}fg];[t{i}bg][t{i}fg]overlay=x='{x}':y='{y}':format=auto,format=yuv420p[v{i}];");
+    }
+
+    /// <summary>
+    /// A zoom/pan/rotation that moves during the piece (keyframes): the perspective filter takes, per frame, the four corners
+    /// of the picture from the right spot of the source, with sub-pixel accuracy so slow zooms do not shake.
+    /// </summary>
+    internal static string KeyframeFilter(string trimmed, EditSegment seg, int width, int height, double fps, int i)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        string F(double v) => v.ToString("0.#####", ci);
+        fps = fps is > 1 and < 241 ? fps : 30;
+        var keys = seg.Keyframes.OrderBy(k => k.Time).ToList();
+
+        // time inside the piece = frame number / fps; keyframe times are source seconds, so shift by the piece start
+        var t = $"(in/{F(fps)}+{F(seg.In)})";
+        string Value(Func<TransformKey, double> get)
+        {
+            var expr = F(get(keys[^1]));
+            for (var k = keys.Count - 2; k >= 0; k--)
+            {
+                var a = keys[k];
+                var b = keys[k + 1];
+                var u = $"clip(({t}-{F(a.Time)})/{F(Math.Max(1e-6, b.Time - a.Time))},0,1)";
+                var eased = $"({u}*{u}*(3-2*{u}))";
+                var seg = $"({F(get(a))}+({F(get(b) - get(a))})*{eased})";
+                expr = $"if(lt({t},{F(b.Time)}),{seg},{expr})";
+            }
+
+            return $"if(lt({t},{F(keys[0].Time)}),{F(get(keys[0]))},{expr})";
+        }
+
+        var s = $"max(0.05,{Value(k => k.Scale)})";
+        var tx = $"({Value(k => k.X)})*W";
+        var ty = $"({Value(k => k.Y)})*H";
+        var a = $"({Value(k => k.Rotation * Math.PI / 180)})";
+
+        // source point for an output corner: undo shift, rotation and zoom around the centre
+        string Corner(string ox, string oy, bool wantX)
+        {
+            var dx = $"({ox}-W/2-{tx})";
+            var dy = $"({oy}-H/2-{ty})";
+            return wantX ? $"W/2+(cos({a})*{dx}+sin({a})*{dy})/{s}" : $"H/2+(-sin({a})*{dx}+cos({a})*{dy})/{s}";
+        }
+
+        var corners = new[] { ("0", "0"), ("W", "0"), ("0", "H"), ("W", "H") };
+        var opts = string.Join(':', corners.SelectMany((c, n) => new[]
+        {
+            $"x{n}='{Corner(c.Item1, c.Item2, true)}'",
+            $"y{n}='{Corner(c.Item1, c.Item2, false)}'",
+        }));
+        return string.Create(ci, $"{trimmed},fps={F(fps)},perspective={opts}:interpolation=cubic:sense=source:eval=frame,setsar=1[v{i}];");
     }
 
     public static (int Width, int Height) OutputSize(ExportSize size, int srcW, int srcH) => size switch

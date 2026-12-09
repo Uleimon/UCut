@@ -86,23 +86,124 @@ public partial class CutRoomView : UserControl
 
     private void ApplyTransform()
     {
-        var seg = _vm?.TransformAtPlayhead;
-        var fw = double.IsNaN(Frame.Width) ? Frame.ActualWidth : Frame.Width;
-        var fh = double.IsNaN(Frame.Height) ? Frame.ActualHeight : Frame.Height;
-        if (seg is null || !seg.HasTransform)
+        var fw = FrameW;
+        var fh = FrameH;
+        var t = _vm?.CurrentTransform ?? UCut.CutRoom.TransformState.Identity;
+        if (t.IsIdentity)
         {
             Player.RenderTransform = Transform.Identity;
+        }
+        else
+        {
+            var g = new TransformGroup();
+            g.Children.Add(new ScaleTransform(t.Scale, t.Scale));
+            g.Children.Add(new RotateTransform(t.Rotation));
+            g.Children.Add(new TranslateTransform(t.X * fw, t.Y * fh));
+            Player.RenderTransform = g;
+        }
+
+        DrawBox(t);
+    }
+
+    private double FrameW => double.IsNaN(Frame.Width) ? Frame.ActualWidth : Frame.Width;
+    private double FrameH => double.IsNaN(Frame.Height) ? Frame.ActualHeight : Frame.Height;
+
+    // ----- free transform (Strg+T like Photoshop / Premiere): box with handles over the picture -----
+
+    private bool _free;
+
+    /// <summary>Centre of the transformed picture in stage pixels.</summary>
+    private Point BoxCentre(UCut.CutRoom.TransformState t) => new((Stage.ActualWidth / 2) + (t.X * FrameW), (Stage.ActualHeight / 2) + (t.Y * FrameH));
+
+    /// <summary>The four corners of the transformed picture in stage pixels (top left, top right, bottom right, bottom left).</summary>
+    private Point[] BoxCorners(UCut.CutRoom.TransformState t)
+    {
+        var c = BoxCentre(t);
+        var a = t.Rotation * Math.PI / 180;
+        var (cos, sin) = (Math.Cos(a), Math.Sin(a));
+        var hw = FrameW / 2 * t.Scale;
+        var hh = FrameH / 2 * t.Scale;
+        return new[] { (-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh) }
+            .Select(p => new Point(c.X + (cos * p.Item1) - (sin * p.Item2), c.Y + (sin * p.Item1) + (cos * p.Item2))).ToArray();
+    }
+
+    private void DrawBox(UCut.CutRoom.TransformState t)
+    {
+        BoxCanvas.Visibility = _free && _vm is { HasProject: true } ? Visibility.Visible : Visibility.Collapsed;
+        if (!_free || FrameW <= 0)
+        {
             return;
         }
 
-        var g = new TransformGroup();
-        g.Children.Add(new ScaleTransform(seg.Scale, seg.Scale));
-        g.Children.Add(new RotateTransform(seg.Rotation));
-        g.Children.Add(new TranslateTransform(seg.X * fw, seg.Y * fh));
-        Player.RenderTransform = g;
+        var corners = BoxCorners(t);
+        BoxOutline.Points = new PointCollection(corners);
+        System.Windows.Shapes.Ellipse[] handles = [H0, H1, H2, H3];
+        for (var i = 0; i < 4; i++)
+        {
+            Canvas.SetLeft(handles[i], corners[i].X - (handles[i].Width / 2));
+            Canvas.SetTop(handles[i], corners[i].Y - (handles[i].Height / 2));
+        }
+
+        var c = BoxCentre(t);
+        Canvas.SetLeft(HCentre, c.X - (HCentre.Width / 2));
+        Canvas.SetTop(HCentre, c.Y - (HCentre.Height / 2));
     }
 
-    private Point? _dragFrom;
+    private void ToggleFree()
+    {
+        _free = !_free;
+        FreeButton.IsChecked = _free;
+        ApplyTransform();
+    }
+
+    private void OnFreeClick(object sender, RoutedEventArgs e)
+    {
+        _free = FreeButton.IsChecked == true;
+        ApplyTransform();
+        Focus();
+    }
+
+    private enum DragKind { None, Move, Scale, Rotate }
+
+    private DragKind _drag;
+    private Point _dragStart;
+    private UCut.CutRoom.TransformState _startState;
+
+    private DragKind HitTest(Point m, UCut.CutRoom.TransformState t)
+    {
+        if (!_free)
+        {
+            return DragKind.Move;
+        }
+
+        var corners = BoxCorners(t);
+        var nearest = corners.Min(c => (c - m).Length);
+        if (nearest <= 14)
+        {
+            return DragKind.Scale;
+        }
+
+        if (Inside(m, corners))
+        {
+            return DragKind.Move;
+        }
+
+        return nearest <= 60 ? DragKind.Rotate : DragKind.Move;
+    }
+
+    private static bool Inside(Point p, Point[] poly)
+    {
+        var inside = false;
+        for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+        {
+            if ((poly[i].Y > p.Y) != (poly[j].Y > p.Y) && p.X < ((poly[j].X - poly[i].X) * (p.Y - poly[i].Y) / (poly[j].Y - poly[i].Y)) + poly[i].X)
+            {
+                inside = !inside;
+            }
+        }
+
+        return inside;
+    }
 
     private void OnStageDown(object sender, MouseButtonEventArgs e)
     {
@@ -111,26 +212,61 @@ public partial class CutRoomView : UserControl
             return;
         }
 
-        _dragFrom = e.GetPosition(Stage);
+        _dragStart = e.GetPosition(Stage);
+        _startState = _vm.CurrentTransform;
+        _drag = HitTest(_dragStart, _startState);
         Stage.CaptureMouse();
+        Focus();
         e.Handled = true;
     }
 
     private void OnStageMove(object sender, MouseEventArgs e)
     {
-        if (_dragFrom is not { } from || _vm is null || Frame.ActualWidth <= 0)
+        if (_vm is null || FrameW <= 0)
         {
             return;
         }
 
-        var now = e.GetPosition(Stage);
-        _vm.DragTransform((now.X - from.X) / Frame.ActualWidth, (now.Y - from.Y) / Frame.ActualHeight);
-        _dragFrom = now;
+        var m = e.GetPosition(Stage);
+        if (_drag == DragKind.None)
+        {
+            Stage.Cursor = HitTest(m, _vm.CurrentTransform) switch
+            {
+                DragKind.Scale => Cursors.SizeNWSE,
+                DragKind.Rotate => Cursors.Hand,
+                _ => Cursors.SizeAll,
+            };
+            return;
+        }
+
+        var s0 = _startState;
+        var c = BoxCentre(s0);
+        var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        switch (_drag)
+        {
+            case DragKind.Move:
+                _vm.SetTransform(s0 with { X = s0.X + ((m.X - _dragStart.X) / FrameW), Y = s0.Y + ((m.Y - _dragStart.Y) / FrameH) });
+                break;
+            case DragKind.Scale:
+                var d0 = (_dragStart - c).Length;
+                if (d0 > 1)
+                {
+                    _vm.SetTransform(s0 with { Scale = s0.Scale * (m - c).Length / d0 });
+                }
+
+                break;
+            case DragKind.Rotate:
+                var delta = (Math.Atan2(m.Y - c.Y, m.X - c.X) - Math.Atan2(_dragStart.Y - c.Y, _dragStart.X - c.X)) * 180 / Math.PI;
+                var r = s0.Rotation + delta;
+                r = ((r + 540) % 360) - 180;
+                _vm.SetTransform(s0 with { Rotation = shift ? Math.Round(r / 15) * 15 : r });
+                break;
+        }
     }
 
     private void OnStageUp(object sender, MouseButtonEventArgs e)
     {
-        _dragFrom = null;
+        _drag = DragKind.None;
         Stage.ReleaseMouseCapture();
     }
 
@@ -187,7 +323,7 @@ public partial class CutRoomView : UserControl
 
         SyncMusic();
         KeepPlayheadVisible();
-        ApplyTransform();
+        _vm.RefreshTransform();
     }
 
     /// <summary>The music file plays alongside the video, from the music start on the timeline.</summary>
@@ -340,6 +476,19 @@ public partial class CutRoomView : UserControl
 
         var ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+        if (ctrl && e.Key == Key.T)
+        {
+            ToggleFree();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Escape && _free)
+        {
+            ToggleFree();
+            e.Handled = true;
+            return;
+        }
         RelayCommand? cmd = e.Key switch
         {
             Key.S when !ctrl => _vm.SplitCommand,
