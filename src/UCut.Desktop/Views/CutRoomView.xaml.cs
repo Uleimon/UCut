@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using UCut.Desktop.ViewModels;
 
@@ -32,6 +33,7 @@ public partial class CutRoomView : UserControl
             _vm.SeekRequested -= OnSeekRequested;
             _vm.MusicChanged -= SyncMusic;
             _vm.PropertyChanged -= OnVmChanged;
+            _vm.TransformChanged -= ApplyTransform;
         }
 
         _vm = vm;
@@ -40,6 +42,7 @@ public partial class CutRoomView : UserControl
             _vm.SeekRequested += OnSeekRequested;
             _vm.MusicChanged += SyncMusic;
             _vm.PropertyChanged += OnVmChanged;
+            _vm.TransformChanged += ApplyTransform;
         }
     }
 
@@ -61,8 +64,90 @@ public partial class CutRoomView : UserControl
         }
     }
 
+    /// <summary>The frame keeps the video's shape inside the black stage, so zoom and position look like the export.</summary>
+    private void OnStageSize(object sender, SizeChangedEventArgs e) => FitFrame();
+
+    private void FitFrame()
+    {
+        var w = Player.NaturalVideoWidth;
+        var h = Player.NaturalVideoHeight;
+        if (w <= 0 || h <= 0 || Stage.ActualWidth <= 0 || Stage.ActualHeight <= 0)
+        {
+            Frame.Width = double.NaN;
+            Frame.Height = double.NaN;
+            return;
+        }
+
+        var k = Math.Min(Stage.ActualWidth / w, Stage.ActualHeight / h);
+        Frame.Width = w * k;
+        Frame.Height = h * k;
+        ApplyTransform();
+    }
+
+    private void ApplyTransform()
+    {
+        var seg = _vm?.TransformAtPlayhead;
+        var fw = double.IsNaN(Frame.Width) ? Frame.ActualWidth : Frame.Width;
+        var fh = double.IsNaN(Frame.Height) ? Frame.ActualHeight : Frame.Height;
+        if (seg is null || !seg.HasTransform)
+        {
+            Player.RenderTransform = Transform.Identity;
+            return;
+        }
+
+        var g = new TransformGroup();
+        g.Children.Add(new ScaleTransform(seg.Scale, seg.Scale));
+        g.Children.Add(new RotateTransform(seg.Rotation));
+        g.Children.Add(new TranslateTransform(seg.X * fw, seg.Y * fh));
+        Player.RenderTransform = g;
+    }
+
+    private Point? _dragFrom;
+
+    private void OnStageDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm is not { HasProject: true })
+        {
+            return;
+        }
+
+        _dragFrom = e.GetPosition(Stage);
+        Stage.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void OnStageMove(object sender, MouseEventArgs e)
+    {
+        if (_dragFrom is not { } from || _vm is null || Frame.ActualWidth <= 0)
+        {
+            return;
+        }
+
+        var now = e.GetPosition(Stage);
+        _vm.DragTransform((now.X - from.X) / Frame.ActualWidth, (now.Y - from.Y) / Frame.ActualHeight);
+        _dragFrom = now;
+    }
+
+    private void OnStageUp(object sender, MouseButtonEventArgs e)
+    {
+        _dragFrom = null;
+        Stage.ReleaseMouseCapture();
+    }
+
+    private void OnStageWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_vm is not { HasProject: true })
+        {
+            return;
+        }
+
+        _vm.WheelTransform(e.Delta > 0 ? 1.05 : 1 / 1.05);
+        e.Handled = true;
+    }
+
     private void OnMediaOpened(object sender, RoutedEventArgs e)
     {
+        FitFrame();
         if (_vm is not null)
         {
             Player.Position = TimeSpan.FromSeconds(_vm.PlayheadSourceTime);
@@ -102,6 +187,7 @@ public partial class CutRoomView : UserControl
 
         SyncMusic();
         KeepPlayheadVisible();
+        ApplyTransform();
     }
 
     /// <summary>The music file plays alongside the video, from the music start on the timeline.</summary>

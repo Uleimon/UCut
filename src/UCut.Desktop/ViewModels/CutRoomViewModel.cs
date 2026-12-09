@@ -135,6 +135,26 @@ internal sealed partial class CutRoomViewModel : ObservableObject
                 await OpenAsync(f[0]);
             }
         });
+        ResetTransformCommand = new RelayCommand(_ => EditTransform(t => { t.Scale = 1; t.X = 0; t.Y = 0; t.Rotation = 0; }, coalesce: false), _ => HasProject);
+        TransformToAllCommand = new RelayCommand(_ =>
+        {
+            var i = SelectedSegmentOrPlayhead();
+            Edit(p =>
+            {
+                if (i < 0)
+                {
+                    return false;
+                }
+
+                foreach (var seg in p.Segments)
+                {
+                    seg.CopyTransform(p.Segments[i]);
+                }
+
+                return true;
+            });
+            NotifyTransform();
+        }, _ => HasProject);
         SplitCommand = new RelayCommand(_ => Edit(p => p.SplitAt(Playhead)), _ => HasProject);
         DeleteCommand = new RelayCommand(_ => Edit(p => p.RemoveSegment(SelectedSegmentOrPlayhead())), _ => HasProject);
         TrimStartCommand = new RelayCommand(_ => { if (Edit(p => p.TrimStartAt(Playhead))) { Playhead = 0; } }, _ => HasProject);
@@ -441,8 +461,103 @@ internal sealed partial class CutRoomViewModel : ObservableObject
         AfterChange();
     }
 
+    public RelayCommand ResetTransformCommand { get; }
+    public RelayCommand TransformToAllCommand { get; }
+
+    /// <summary>The view redraws the preview (zoom, position, rotation of the piece under the playhead).</summary>
+    public event Action? TransformChanged;
+
+    private DateTime _lastTransformEdit;
+
+    /// <summary>The piece whose "Bewegung" is shown and changed: the selected one, else the one under the playhead.</summary>
+    private EditSegment? TransformTarget => _project is { } p && SelectedSegmentOrPlayhead() is var i and >= 0 && i < p.Segments.Count ? p.Segments[i] : null;
+
+    /// <summary>Zoom, position and rotation of the piece under the playhead (for the preview).</summary>
+    public EditSegment? TransformAtPlayhead => _project is { } p && p.Locate(Playhead).Segment is var i and >= 0 ? p.Segments[i] : null;
+
+    /// <summary>Premiere-like "Skalierung" in percent.</summary>
+    public double TransformScale
+    {
+        get => (TransformTarget?.Scale ?? 1) * 100;
+        set => EditTransform(t => t.Scale = Math.Clamp(value, 10, 500) / 100);
+    }
+
+    /// <summary>Position: shift in percent of the frame (0 = centred).</summary>
+    public double TransformX
+    {
+        get => (TransformTarget?.X ?? 0) * 100;
+        set => EditTransform(t => t.X = Math.Clamp(value, -150, 150) / 100);
+    }
+
+    public double TransformY
+    {
+        get => (TransformTarget?.Y ?? 0) * 100;
+        set => EditTransform(t => t.Y = Math.Clamp(value, -150, 150) / 100);
+    }
+
+    public double TransformRotation
+    {
+        get => TransformTarget?.Rotation ?? 0;
+        set => EditTransform(t => t.Rotation = Math.Clamp(value, -180, 180));
+    }
+
+    public string TransformTargetText => _project is null ? "" : SelectedSegmentOrPlayhead() is var i and >= 0 ? $"Stück {i + 1} von {_project.Segments.Count}" : "";
+
+    /// <summary>Moves the picture by a mouse drag (fractions of the frame).</summary>
+    public void DragTransform(double dx, double dy) => EditTransform(t => { t.X = Math.Clamp(t.X + dx, -1.5, 1.5); t.Y = Math.Clamp(t.Y + dy, -1.5, 1.5); });
+
+    /// <summary>Zooms by a mouse wheel step.</summary>
+    public void WheelTransform(double factor) => EditTransform(t => t.Scale = Math.Clamp(t.Scale * factor, 0.1, 5));
+
+    /// <summary>
+    /// Changes the transform of the target piece. Quick changes in a row (dragging a slider or the picture) are one undo step.
+    /// </summary>
+    private void EditTransform(Action<EditSegment> change, bool coalesce = true)
+    {
+        if (_project is null || TransformTarget is null)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        if (!coalesce || now - _lastTransformEdit > TimeSpan.FromSeconds(1.2))
+        {
+            _undo.Push(_project.Clone());
+            _redo.Clear();
+        }
+
+        _lastTransformEdit = coalesce ? now : default;
+        change(TransformTarget);
+        NotifyTransform();
+        SaveProjectSoon();
+    }
+
+    private System.Windows.Threading.DispatcherTimer? _saveTimer;
+
+    private void SaveProjectSoon()
+    {
+        _saveTimer ??= new System.Windows.Threading.DispatcherTimer(TimeSpan.FromSeconds(0.8), System.Windows.Threading.DispatcherPriority.Background, (_, _) =>
+        {
+            _saveTimer!.Stop();
+            SaveProject();
+        }, System.Windows.Application.Current.Dispatcher);
+        _saveTimer.Stop();
+        _saveTimer.Start();
+    }
+
+    private void NotifyTransform()
+    {
+        OnPropertyChanged(nameof(TransformScale));
+        OnPropertyChanged(nameof(TransformX));
+        OnPropertyChanged(nameof(TransformY));
+        OnPropertyChanged(nameof(TransformRotation));
+        OnPropertyChanged(nameof(TransformTargetText));
+        TransformChanged?.Invoke();
+    }
+
     private void AfterChange()
     {
+        NotifyTransform();
         if (_selectedSegment >= (_project?.Segments.Count ?? 0))
         {
             _selectedSegment = -1;
@@ -582,6 +697,7 @@ internal sealed partial class CutRoomViewModel : ObservableObject
         }
 
         SeekRequested?.Invoke(_project.Locate(Playhead).SourceTime);
+        NotifyTransform();
     }
 
     /// <summary>

@@ -10,6 +10,28 @@ public sealed class EditSegment
     public double In { get; set; }
     public double Out { get; set; }
     public double Duration => Math.Max(0, Out - In);
+
+    /// <summary>Zoom like Premiere's "Skalierung": 1 = as recorded, 2 = twice as big.</summary>
+    public double Scale { get; set; } = 1.0;
+
+    /// <summary>Shift of the picture as a part of the frame width/height (0 = centred, 0.5 = half a frame to the right/down).</summary>
+    public double X { get; set; }
+
+    public double Y { get; set; }
+
+    /// <summary>Rotation in degrees, clockwise.</summary>
+    public double Rotation { get; set; }
+
+    public bool HasTransform => Math.Abs(Scale - 1) > 0.001 || Math.Abs(X) > 0.0005 || Math.Abs(Y) > 0.0005 || Math.Abs(Rotation) > 0.05;
+
+    /// <summary>Copies zoom, position and rotation from another piece.</summary>
+    public void CopyTransform(EditSegment other)
+    {
+        Scale = other.Scale;
+        X = other.X;
+        Y = other.Y;
+        Rotation = other.Rotation;
+    }
 }
 
 /// <summary>One audio stream of the source (OBS can record game, mic, Discord on separate tracks).</summary>
@@ -121,7 +143,7 @@ public sealed class EditProject
             return false;
         }
 
-        Segments.Insert(i + 1, new EditSegment { In = src, Out = seg.Out });
+        Segments.Insert(i + 1, new EditSegment { In = src, Out = seg.Out, Scale = seg.Scale, X = seg.X, Y = seg.Y, Rotation = seg.Rotation });
         seg.Out = src;
         return true;
     }

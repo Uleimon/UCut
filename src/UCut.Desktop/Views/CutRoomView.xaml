@@ -99,10 +99,14 @@
                             <TextBlock Text="{Binding PlayheadText}" VerticalAlignment="Center" Margin="12,0,0,0" FontFamily="Consolas" FontSize="14"/>
                         </StackPanel>
                     </DockPanel>
-                    <Border Background="Black" CornerRadius="10">
-                        <Grid>
-                            <MediaElement x:Name="Player" Source="{Binding SourceUri}" LoadedBehavior="Manual" UnloadedBehavior="Pause" ScrubbingEnabled="True" Volume="{Binding Volume, Source={x:Static local:Sound.Current}, Mode=OneWay}"
-                                          Stretch="Uniform" MediaOpened="OnMediaOpened"/>
+                    <Border Background="Black" CornerRadius="10" ClipToBounds="True">
+                        <Grid x:Name="Stage" ClipToBounds="True" Background="Black" Cursor="SizeAll"
+                              MouseLeftButtonDown="OnStageDown" MouseMove="OnStageMove" MouseLeftButtonUp="OnStageUp" MouseWheel="OnStageWheel" SizeChanged="OnStageSize"
+                              ToolTip="Bild ziehen = verschieben · Mausrad = zoomen (wie in Premiere unter „Bewegung“)">
+                            <Border x:Name="Frame" ClipToBounds="True" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <MediaElement x:Name="Player" RenderTransformOrigin="0.5,0.5" Source="{Binding SourceUri}" LoadedBehavior="Manual" UnloadedBehavior="Pause" ScrubbingEnabled="True" Volume="{Binding Volume, Source={x:Static local:Sound.Current}, Mode=OneWay}"
+                                          Stretch="Fill" MediaOpened="OnMediaOpened"/>
+                            </Border>
                             <MediaElement x:Name="MusicPlayer" Source="{Binding MusicUri}" LoadedBehavior="Manual" UnloadedBehavior="Stop" Visibility="Collapsed"/>
                         </Grid>
                     </Border>
@@ -110,6 +114,27 @@
 
                 <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
+                        <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Style="{StaticResource Subtle}" Text="{Binding TransformTargetText}" VerticalAlignment="Center"/>
+                                    <TextBlock Style="{StaticResource H2}" Text="Bewegung"/>
+                                </DockPanel>
+                                <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,6" Text="Gilt für das markierte Stück. Im Bild: ziehen = verschieben, Mausrad = zoomen."/>
+                                <DockPanel><TextBlock DockPanel.Dock="Right" Width="52" TextAlignment="Right" Text="{Binding TransformScale, StringFormat={}{0:0} %}"/><TextBlock Style="{StaticResource Subtle}" Text="Skalierung"/></DockPanel>
+                                <Slider Minimum="10" Maximum="400" Value="{Binding TransformScale}" Focusable="False" IsMoveToPointEnabled="True" SmallChange="1" LargeChange="10" Margin="0,2,0,6"/>
+                                <DockPanel><TextBlock DockPanel.Dock="Right" Width="52" TextAlignment="Right" Text="{Binding TransformX, StringFormat={}{0:0} %}"/><TextBlock Style="{StaticResource Subtle}" Text="Position links/rechts"/></DockPanel>
+                                <Slider Minimum="-100" Maximum="100" Value="{Binding TransformX}" Focusable="False" IsMoveToPointEnabled="True" Margin="0,2,0,6"/>
+                                <DockPanel><TextBlock DockPanel.Dock="Right" Width="52" TextAlignment="Right" Text="{Binding TransformY, StringFormat={}{0:0} %}"/><TextBlock Style="{StaticResource Subtle}" Text="Position oben/unten"/></DockPanel>
+                                <Slider Minimum="-100" Maximum="100" Value="{Binding TransformY}" Focusable="False" IsMoveToPointEnabled="True" Margin="0,2,0,6"/>
+                                <DockPanel><TextBlock DockPanel.Dock="Right" Width="52" TextAlignment="Right" Text="{Binding TransformRotation, StringFormat={}{0:0}°}"/><TextBlock Style="{StaticResource Subtle}" Text="Drehung"/></DockPanel>
+                                <Slider Minimum="-180" Maximum="180" Value="{Binding TransformRotation}" Focusable="False" IsMoveToPointEnabled="True" Margin="0,2,0,8"/>
+                                <WrapPanel>
+                                    <Button Content="Zurücksetzen" Command="{Binding ResetTransformCommand}" Margin="0,0,8,0"/>
+                                    <Button Content="Für alle Stücke" Command="{Binding TransformToAllCommand}" ToolTip="Zoom, Position und Drehung dieses Stücks auf alle Stücke übertragen"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource Card}">
                             <StackPanel>
                                 <TextBlock Style="{StaticResource H2}" Text="Exportieren"/>

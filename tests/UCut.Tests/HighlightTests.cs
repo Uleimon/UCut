@@ -121,3 +121,31 @@ public class CutRoomPreviewTests
         Assert.Contains("0:a:0", PlayerPreview.EditArgs(clip, "in.mp4", "o.mp4"));
     }
 }
+
+public class CutRoomTransformTests
+{
+    [Fact]
+    public void Zoom_und_Position_landen_im_Export()
+    {
+        var p = new UCut.CutRoom.EditProject
+        {
+            Source = "in.mp4", SourceDuration = 10, Width = 1080, Height = 1920,
+            Segments = [new() { In = 0, Out = 4 }, new() { In = 4, Out = 8, Scale = 1.5, X = 0.1, Y = -0.05, Rotation = 10 }],
+        };
+        var args = UCut.CutRoom.EditRenderer.BuildArguments(p, new UCut.CutRoom.ExportOptions(), "out.mp4");
+        var graph = args[args.IndexOf("-filter_complex") + 1];
+        Assert.Contains("scale=1620:2880", graph, StringComparison.Ordinal);
+        Assert.Contains("overlay=x='(W-w)/2+108':y='(H-h)/2+-96'", graph, StringComparison.Ordinal);
+        Assert.Contains("rotate=", graph, StringComparison.Ordinal);
+        Assert.Contains("[0:v]trim=start=0:end=4,setpts=PTS-STARTPTS[v0];", graph, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Teilen_behaelt_den_Zoom()
+    {
+        var p = new UCut.CutRoom.EditProject { SourceDuration = 10, Segments = [new() { In = 0, Out = 10, Scale = 2, X = 0.2 }] };
+        Assert.True(p.SplitAt(5));
+        Assert.Equal(2, p.Segments[1].Scale);
+        Assert.Equal(0.2, p.Segments[1].X);
+    }
+}

@@ -74,7 +74,9 @@ public static class EditRenderer
         {
             for (var i = 0; i < n; i++)
             {
-                g.Append(ci, $"[0:v]trim=start={F(p.Segments[i].In)}:end={F(p.Segments[i].Out)},setpts=PTS-STARTPTS[v{i}];");
+                var seg = p.Segments[i];
+                var trim = $"[0:v]trim=start={F(seg.In)}:end={F(seg.Out)},setpts=PTS-STARTPTS";
+                g.Append(seg.HasTransform ? TransformFilter(trim, seg, p.Width, p.Height, i) : $"{trim}[v{i}];");
             }
 
             for (var i = 0; i < n; i++)
@@ -188,6 +190,27 @@ public static class EditRenderer
 
         args.AddRange(["-t", F(total), "-progress", "pipe:1", "-nostats", output]);
         return args;
+    }
+
+    /// <summary>
+    /// Zoom, shift and rotation of one piece (like Premiere's "Bewegung"): the picture is scaled and rotated, then laid onto a
+    /// black frame of the original size at the shifted spot. What moves out of the frame is cut off.
+    /// </summary>
+    internal static string TransformFilter(string trimmed, EditSegment seg, int width, int height, int i)
+    {
+        var ci = CultureInfo.InvariantCulture;
+        string F(double v) => v.ToString("0.####", ci);
+        var s = Math.Clamp(seg.Scale, 0.05, 10);
+        var w = Math.Max(2, (int)Math.Round(width * s / 2) * 2);
+        var h = Math.Max(2, (int)Math.Round(height * s / 2) * 2);
+        var rot = Math.Abs(seg.Rotation) > 0.05
+            ? $",rotate={F(seg.Rotation * Math.PI / 180)}:ow=rotw({F(seg.Rotation * Math.PI / 180)}):oh=roth({F(seg.Rotation * Math.PI / 180)}):c=none"
+            : "";
+        var x = $"(W-w)/2+{F(seg.X * width)}";
+        var y = $"(H-h)/2+{F(seg.Y * height)}";
+        return string.Create(ci,
+            $"{trimmed},split[t{i}a][t{i}b];[t{i}a]drawbox=x=0:y=0:w=iw:h=ih:c=black:t=fill,setsar=1[t{i}bg];" +
+            $"[t{i}b]scale={w}:{h},setsar=1,format=rgba{rot}[t{i}fg];[t{i}bg][t{i}fg]overlay=x='{x}':y='{y}':format=auto,format=yuv420p[v{i}];");
     }
 
     public static (int Width, int Height) OutputSize(ExportSize size, int srcW, int srcH) => size switch
