@@ -201,7 +201,42 @@ internal sealed partial class CutRoomViewModel : ObservableObject
     public EditProject? Project => _project;
     public bool HasProject => _project is not null;
     public string SourceName => _project is null ? "" : Path.GetFileName(_project.Source);
-    public Uri? SourceUri => _project is null ? null : new Uri(_project.Source);
+    private string? _playPath;
+    private CancellationTokenSource? _previewCts;
+
+    /// <summary>What the player plays: the light preview copy once it is ready (see PlayerPreview.GetEditAsync), until then the video itself.</summary>
+    public Uri? SourceUri => _project is null ? null : new Uri(_playPath ?? _project.Source);
+
+    /// <summary>True right after the light copy replaced the video in the player (the view keeps playing).</summary>
+    public bool PreviewJustSwapped { get; private set; }
+
+    private async Task PreparePreviewAsync(string source)
+    {
+        _previewCts?.Cancel();
+        var cts = _previewCts = new CancellationTokenSource();
+        try
+        {
+            var path = await Task.Run(() => UCut.Media.PlayerPreview.GetEditAsync(_main.Engine.Ffmpeg, source, ct: cts.Token));
+            if (cts.IsCancellationRequested || _project?.Source != source)
+            {
+                return;
+            }
+
+            _playPath = path;
+            PreviewJustSwapped = true;
+            OnPropertyChanged(nameof(SourceUri));
+            PreviewJustSwapped = false;
+            Status = Status.Replace(" · Vorschau wird vorbereitet …", "", StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or OperationCanceledException or UnauthorizedAccessException)
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                _main.Log.Write($"Schnittraum: Vorschau-Kopie ging nicht ({ex.Message}), es läuft das Original.");
+                Status = Status.Replace(" · Vorschau wird vorbereitet …", "", StringComparison.Ordinal);
+            }
+        }
+    }
     public Uri? MusicUri => _project?.Music is { } m && File.Exists(m.Path) ? new Uri(m.Path) : null;
     public double MusicVolume => _project?.Music is { Muted: false } m ? Math.Min(1, m.Volume) : 0;
     public double MusicStart => _project?.Music?.StartAt ?? 0;
@@ -289,8 +324,10 @@ internal sealed partial class CutRoomViewModel : ObservableObject
             _selectedSegment = -1;
             Playhead = 0;
             Filmstrip = null;
-            Status = $"{info.Width}×{info.Height}, {Fmt(info.DurationSeconds)}, {project.Tracks.Count} Tonspur(en)";
+            Status = $"{info.Width}×{info.Height}, {Fmt(info.DurationSeconds)}, {project.Tracks.Count} Tonspur(en) · Vorschau wird vorbereitet …";
+            _playPath = null;
             OnPropertyChanged(nameof(SourceUri));
+            _ = PreparePreviewAsync(project.Source);
             OnPropertyChanged(nameof(SourceName));
             OnPropertyChanged(nameof(HasProject));
             OnPropertyChanged(nameof(MusicUri));

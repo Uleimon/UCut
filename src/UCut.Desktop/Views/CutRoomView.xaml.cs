@@ -14,6 +14,7 @@ public partial class CutRoomView : UserControl
     private CutRoomViewModel? _vm;
     private bool _playing;
     private bool _dragging;
+    private DateTime _seekedAt;
 
     public CutRoomView()
     {
@@ -44,6 +45,14 @@ public partial class CutRoomView : UserControl
 
     private void OnVmChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(CutRoomViewModel.SourceUri) && _vm is { PreviewJustSwapped: true } && _playing)
+        {
+            // the light copy is ready: carry on playing from the same spot
+            _seekedAt = DateTime.UtcNow;
+            Dispatcher.BeginInvoke(() => Player.Play(), DispatcherPriority.Background);
+            return;
+        }
+
         if (e.PropertyName == nameof(CutRoomViewModel.SourceUri))
         {
             // A new video: show its first frame (MediaElement only opens the file on Play/Pause).
@@ -63,12 +72,19 @@ public partial class CutRoomView : UserControl
     private void OnSeekRequested(double sourceSeconds)
     {
         Player.Position = TimeSpan.FromSeconds(sourceSeconds);
+        _seekedAt = DateTime.UtcNow;
         SyncMusic();
     }
 
     private void Tick()
     {
         if (_vm is null || !_playing)
+        {
+            return;
+        }
+
+        // Right after a jump the player still reports the old position for a moment; asking then made it jump again and again (stutter).
+        if (DateTime.UtcNow - _seekedAt < TimeSpan.FromMilliseconds(300))
         {
             return;
         }
@@ -81,6 +97,7 @@ public partial class CutRoomView : UserControl
         else if (jump is { } src)
         {
             Player.Position = TimeSpan.FromSeconds(src);
+            _seekedAt = DateTime.UtcNow;
         }
 
         SyncMusic();
@@ -139,6 +156,7 @@ public partial class CutRoomView : UserControl
         }
 
         Player.Position = TimeSpan.FromSeconds(_vm.PlayheadSourceTime);
+        _seekedAt = DateTime.UtcNow;
         Player.Play();
         _playing = true;
         PlayButton.Content = "";

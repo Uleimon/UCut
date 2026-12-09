@@ -54,6 +54,56 @@ public static class PlayerPreview
         return preview;
     }
 
+    /// <summary>
+    /// Light copy for the cut room player: about 960 pixels high, 30 frames per second, a key frame every half second
+    /// (so jumping around is instant) and exactly one sound track with everything mixed. The Windows player stutters on
+    /// full-size 60 fps recordings and plays no sound when the first of several tracks is silent. Same length, so all
+    /// times stay the same.
+    /// </summary>
+    public static async Task<string> GetEditAsync(Ffmpeg ffmpeg, string video, string? cacheFolder = null, int keep = 10, CancellationToken ct = default)
+    {
+        var info = await ffmpeg.ProbeAsync(video, ct).ConfigureAwait(false);
+        var folder = Path.Combine(cacheFolder ?? DefaultCacheFolder, "schnitt");
+        Directory.CreateDirectory(folder);
+        var file = new FileInfo(video);
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"edit2|{file.FullName.ToUpperInvariant()}|{file.LastWriteTimeUtc.Ticks}|{file.Length}")))[..24];
+        var preview = Path.Combine(folder, key + ".mp4");
+        if (File.Exists(preview))
+        {
+            File.SetLastWriteTimeUtc(preview, DateTime.UtcNow);
+            return preview;
+        }
+
+        var tmp = preview + ".tmp.mp4";
+        await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath, EditArgs(info, video, tmp), ct: ct).ConfigureAwait(false);
+        File.Move(tmp, preview, overwrite: true);
+        Trim(folder, keep);
+        return preview;
+    }
+
+    internal static List<string> EditArgs(VideoInfo info, string video, string output)
+    {
+        var portrait = info.Height >= info.Width;
+        var scale = portrait ? "scale=-2:'min(960,ih)'" : "scale='min(960,iw)':-2";
+        List<string> args = ["-v", "error", "-y", "-i", video];
+        if (info.AudioTracks.Count == 0)
+        {
+            args.AddRange(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-map", "0:v:0", "-map", "1:a:0", "-shortest"]);
+        }
+        else if (info.AudioTracks.Count == 1 || info.AudioTracks[0] == MixTrackName)
+        {
+            args.AddRange(["-map", "0:v:0", "-map", "0:a:0"]);
+        }
+        else
+        {
+            args.AddRange(["-filter_complex", Ffmpeg.MixFilter(info.AudioTracks.Count, "[a]"), "-map", "0:v:0", "-map", "[a]"]);
+        }
+
+        args.AddRange(["-vf", $"{scale},fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-g", "15", "-keyint_min", "15",
+                       "-threads", Gentle.EncoderThreads, "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-movflags", "+faststart", output]);
+        return args;
+    }
+
     private static void Trim(string folder, int keep)
     {
         foreach (var old in new DirectoryInfo(folder).GetFiles("*.mp4").OrderByDescending(f => f.LastWriteTimeUtc).Skip(keep))

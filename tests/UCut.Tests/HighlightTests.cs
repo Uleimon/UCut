@@ -106,3 +106,18 @@ public class HighlightTests
         Assert.Equal([2, 0], ClaudeSceneRanker.ParsePicks("{\"picks\":[2,0,2,9]}", 3));
     }
 }
+
+public class CutRoomPreviewTests
+{
+    [Fact]
+    public void Schnitt_Vorschau_hat_eine_gemischte_Tonspur_und_30_fps()
+    {
+        var info = new VideoInfo(1080, 1920, 60, true) { AudioTracks = ["Mic", "Game", "Musik"], FrameRate = 60 };
+        var args = PlayerPreview.EditArgs(info, "in.mp4", "out.mp4");
+        Assert.Contains(args, a => a.Contains("amix=inputs=3", StringComparison.Ordinal));
+        Assert.Contains(args, a => a.StartsWith("scale=-2:", StringComparison.Ordinal) && a.Contains("fps=30", StringComparison.Ordinal));
+        Assert.Equal(2, args.Count(a => a == "-map")); // picture + the one mixed track
+        var clip = new VideoInfo(1080, 1920, 60, true) { AudioTracks = [PlayerPreview.MixTrackName, "Mic"] };
+        Assert.Contains("0:a:0", PlayerPreview.EditArgs(clip, "in.mp4", "o.mp4"));
+    }
+}
