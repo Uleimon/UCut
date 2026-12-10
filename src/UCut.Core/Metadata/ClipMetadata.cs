@@ -174,6 +174,9 @@ public sealed class EditInfo
     /// <summary>Subtitles were removed by hand: Recreate keeps them off.</summary>
     public bool NoCaptions { get; set; }
 
+    /// <summary>"Unverändert lassen": the video was only copied (Create keeps it that way).</summary>
+    public bool KeepOriginal { get; set; }
+
     /// <summary>Background music file used for this clip (Recreate keeps the same song).</summary>
     public string? Music { get; set; }
 

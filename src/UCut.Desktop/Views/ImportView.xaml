@@ -33,6 +33,8 @@
                     <WrapPanel Margin="0,4,0,6">
                         <RadioButton Style="{StaticResource FilterChip}" GroupName="mode" Content="✂ Clips (wie bisher)" IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=clips}"/>
                         <RadioButton Style="{StaticResource FilterChip}" GroupName="mode" Content="⏩ Zeitraffer-Highlight" IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=highlight}"/>
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="mode" Content="🔒 Unverändert lassen" IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=keep}"
+                                     ToolTip="Das Video bleibt genau so, wie es ist (kein Schnitt, kein Hochformat, keine Untertitel, kein Logo, keine Musik). Es bekommt nur Titel und Hashtags."/>
                         <CheckBox Content="Jedes Mal fragen, wenn ich Videos hinzufüge" IsChecked="{Binding AskOnImport}" VerticalAlignment="Center" Margin="16,0,0,8"/>
                     </WrapPanel>
                     <StackPanel Visibility="{Binding IsHighlight, Converter={StaticResource BoolToVis}}">

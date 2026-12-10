@@ -127,7 +127,11 @@ public sealed class UCutEngine : IDisposable
     }
 
     /// <summary>Own clips (files or folders): cut, captions, logo, texts. Errors of one clip do not stop the others.</summary>
-    public async Task<BatchResult> ProcessFilesAsync(IEnumerable<string> inputs, string? gameOverride, IProgress<BatchProgress>? progress = null, CancellationToken ct = default)
+    public async Task<BatchResult> ProcessFilesAsync(IEnumerable<string> inputs, string? gameOverride, IProgress<BatchProgress>? progress = null, CancellationToken ct = default) =>
+        await ProcessFilesAsync(inputs, gameOverride, false, progress, ct).ConfigureAwait(false);
+
+    /// <summary><paramref name="keepOriginal"/> = "Unverändert lassen": videos are only copied and get title and hashtags.</summary>
+    public async Task<BatchResult> ProcessFilesAsync(IEnumerable<string> inputs, string? gameOverride, bool keepOriginal, IProgress<BatchProgress>? progress = null, CancellationToken ct = default)
     {
         var files = ClipImport.Collect(inputs, out var missing);
         foreach (var m in missing)
@@ -150,7 +154,10 @@ public sealed class UCutEngine : IDisposable
             {
                 var game = await ClipImport.ChooseGameAsync(file, gameOverride, Settings.Games, Games, DateTime.Now, GameAround).ConfigureAwait(false);
                 // Not inside ?.Invoke(...): without a listener the clip would not be made at all.
-                var finished = await Pipeline.ProcessAsync(file, game, null, Instant(Settings.Whisper.InstantImport), ct).ConfigureAwait(false);
+                var options = keepOriginal
+                    ? (Instant(Settings.Whisper.InstantImport) ?? new ProcessOptions()) with { KeepOriginal = true }
+                    : Instant(Settings.Whisper.InstantImport);
+                var finished = await Pipeline.ProcessAsync(file, game, null, options, ct).ConfigureAwait(false);
                 ClipFinished?.Invoke(finished);
                 done++;
             }
@@ -823,6 +830,7 @@ public sealed class UCutEngine : IDisposable
             Cam = mode == UCut.Editing.ReframeMode.Split ? edit.Cam : null,
             Words = edit.Words.Count > 0 ? edit.Words.Select(w => new Word(w.Text, w.Start, w.End)).ToList() : null,
             NoCaptions = edit.NoCaptions,
+            KeepOriginal = edit.KeepOriginal,
             Layout = Enum.TryParse<UCut.Editing.ClipLayout>(edit.Layout, out var l) ? l : null,
         };
     }

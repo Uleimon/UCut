@@ -89,13 +89,13 @@ internal sealed class ImportViewModel : ObservableObject
         });
     }
 
-    /// <summary>"clips" = normal clips, "highlight" = one Zeitraffer-Highlight video per video.</summary>
+    /// <summary>"clips" = normal clips, "highlight" = one Zeitraffer-Highlight video per video, "keep" = unverändert lassen.</summary>
     public string Mode
     {
-        get => _main.Engine.Settings.Highlight.Mode == "highlight" ? "highlight" : "clips";
+        get => _main.Engine.Settings.Highlight.Mode is "highlight" or "keep" ? _main.Engine.Settings.Highlight.Mode : "clips";
         set
         {
-            if (value is not ("clips" or "highlight") || value == Mode)
+            if (value is not ("clips" or "highlight" or "keep") || value == Mode)
             {
                 return;
             }
@@ -150,11 +150,13 @@ internal sealed class ImportViewModel : ObservableObject
         var files = ClipImport.Collect(paths, out _);
         if (files.Count > 0 && AskOnImport && !_main.JobRunning)
         {
-            Mode = _main.Dialogs.Confirm("Was soll daraus werden?",
-                "Soll UClip daraus ein Zeitraffer-Highlight machen?\n\n" +
-                "Ja = EIN kurzes Video pro Aufnahme: das Spiel läuft im Zeitraffer, wenn du redest wird es normal mit Untertiteln, nur die besten Szenen kommen rein.\n\n" +
-                "Nein = normale Clips wie bisher.\n\n(Die Frage kannst du unter „Clips hinzufügen“ abschalten.)")
-                ? "highlight" : "clips";
+            Mode = _main.Dialogs.Choose("Was soll daraus werden?",
+                "Wie soll UClip mit den Videos umgehen? (Die Frage kannst du unter „Clips hinzufügen“ abschalten.)",
+                [
+                    ("clips", "✂ Clips machen", "Wie bisher: Schnitt, Hochformat, Untertitel, Logo, Hook, Musik."),
+                    ("highlight", "⏩ Zeitraffer-Highlight", "EIN kurzes Video pro Aufnahme: Spiel im Zeitraffer, Reden normal mit Untertiteln, nur die besten Szenen."),
+                    ("keep", "🔒 Unverändert lassen", "Das Video bleibt genau so, wie es ist. Es bekommt nur Titel, Hashtags und kommt in die Bibliothek."),
+                ], Mode) ?? Mode;
         }
 
         foreach (var f in files)
@@ -185,6 +187,7 @@ internal sealed class ImportViewModel : ObservableObject
         }
 
         var todo = Items.Where(i => i.Status != "fertig").ToList();
+        var keep = Mode == "keep";
         foreach (var i in todo)
         {
             i.Status = "wartet";
@@ -221,7 +224,7 @@ internal sealed class ImportViewModel : ObservableObject
                         }
                     });
                 });
-                return engine.ProcessFilesAsync(todo.Select(t => t.Path), game, both, ct);
+                return engine.ProcessFilesAsync(todo.Select(t => t.Path), game, keep, both, ct);
             }, r =>
             {
                 foreach (var i in todo.Where(i => i.Status == "läuft"))

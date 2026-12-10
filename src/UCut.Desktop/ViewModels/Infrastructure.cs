@@ -91,6 +91,9 @@ internal interface IDialogs
 
     /// <summary>Asks for one line of text. Null = cancelled.</summary>
     string? Ask(string title, string message);
+
+    /// <summary>Big buttons to pick one option (key, title, explanation). Null = closed without choosing.</summary>
+    string? Choose(string title, string message, IReadOnlyList<(string Key, string Title, string Text)> options, string? current);
 }
 
 internal enum HintAnswer
@@ -178,6 +181,44 @@ internal sealed class WpfDialogs : IDialogs
         ok.Click += (_, _) => window.DialogResult = true;
         box.Loaded += (_, _) => box.Focus();
         return window.ShowDialog() == true ? box.Text : null;
+    }
+
+    public string? Choose(string title, string message, IReadOnlyList<(string Key, string Title, string Text)> options, string? current)
+    {
+        string? chosen = null;
+        var panel = new System.Windows.Controls.StackPanel { Margin = new System.Windows.Thickness(20), Width = 480 };
+        panel.Children.Add(new System.Windows.Controls.TextBlock { Text = message, TextWrapping = System.Windows.TextWrapping.Wrap, Margin = new System.Windows.Thickness(0, 0, 0, 12) });
+        var window = new System.Windows.Window
+        {
+            Title = title, Content = panel, SizeToContent = System.Windows.SizeToContent.WidthAndHeight, ResizeMode = System.Windows.ResizeMode.NoResize,
+            WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner, Owner = System.Windows.Application.Current?.MainWindow,
+            Background = Brush("WindowBrush"), Foreground = Brush("TextBrush"),
+        };
+        foreach (var (key, head, text) in options)
+        {
+            var content = new System.Windows.Controls.StackPanel();
+            content.Children.Add(new System.Windows.Controls.TextBlock { Text = head, FontSize = 15, FontWeight = System.Windows.FontWeights.Bold });
+            content.Children.Add(new System.Windows.Controls.TextBlock { Text = text, TextWrapping = System.Windows.TextWrapping.Wrap, Opacity = 0.8, Margin = new System.Windows.Thickness(0, 2, 0, 0) });
+            var button = new System.Windows.Controls.Button
+            {
+                Content = content, HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch, HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
+                Margin = new System.Windows.Thickness(0, 0, 0, 8), Padding = new System.Windows.Thickness(14, 10, 14, 10), IsDefault = key == current,
+            };
+            if (key == current)
+            {
+                button.BorderBrush = Brush("AccentBrush");
+                button.BorderThickness = new System.Windows.Thickness(2);
+            }
+
+            button.Click += (_, _) =>
+            {
+                chosen = key;
+                window.DialogResult = true;
+            };
+            panel.Children.Add(button);
+        }
+
+        return window.ShowDialog() == true ? chosen : null;
     }
 
     public string? SaveFile(string title, string fileName, string filter)

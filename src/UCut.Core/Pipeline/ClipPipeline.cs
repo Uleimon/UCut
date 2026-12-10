@@ -46,6 +46,10 @@ public sealed record ProcessOptions
 
     /// <summary>No word captions burnt in ("Untertitel entfernen"); the words stay in the info file for the title.</summary>
     public bool NoCaptions { get; init; }
+
+    /// <summary>"Unverändert lassen": the video stays exactly as it is (no cut, no Hochformat, no captions, logo, music or hook);
+    /// it only gets title, hashtags and the info file.</summary>
+    public bool KeepOriginal { get; init; }
 }
 
 /// <summary>One clip from start to finish: transcript, cut, captions, logo, score, texts, info file.</summary>
@@ -92,7 +96,10 @@ public sealed class ClipPipeline(
                 log($"  Transkript: {(transcript.Words.Count == 0 ? "(keine Sprache)" : transcript.Text)}");
             }
 
-            var cut = options?.Cut is { } keep && keep.End <= info.DurationSeconds + 0.5
+            var keepOriginal = options is { KeepOriginal: true };
+            var cut = keepOriginal
+                ? new CutPlan(0, info.DurationSeconds, "Unverändert: das ganze Video bleibt, wie es ist")
+                : options?.Cut is { } keep && keep.End <= info.DurationSeconds + 0.5
                 ? keep
                 : CutPlanner.Plan(info.DurationSeconds, transcript, settings.Cut);
             if (cut.Reason is not null)
@@ -108,12 +115,12 @@ public sealed class ClipPipeline(
             var reframeSettings = options?.Mode is { } forced ? WithMode(settings.Reframe, forced) : settings.Reframe;
             NormRect? cam = null;
             var camSource = "";
-            if (Reframer.NeedsReframe(info.Width, info.Height, reframeSettings) && reframeSettings.Mode == ReframeMode.Split)
+            if (!keepOriginal && Reframer.NeedsReframe(info.Width, info.Height, reframeSettings) && reframeSettings.Mode == ReframeMode.Split)
             {
                 (cam, camSource) = await LocateCamAsync(sourceFile, info.Width, info.Height, cut, options?.Cam, ct).ConfigureAwait(false);
             }
 
-            var reframe = Reframer.Plan(info.Width, info.Height, reframeSettings, cam);
+            var reframe = keepOriginal ? null : Reframer.Plan(info.Width, info.Height, reframeSettings, cam);
             var (outWidth, outHeight) = reframe is null ? (info.Width, info.Height) : (reframe.TargetWidth, reframe.TargetHeight);
             if (reframe is not null)
             {
@@ -125,14 +132,14 @@ public sealed class ClipPipeline(
                 });
             }
 
-            var logoPath = ResolveLogo();
+            var logoPath = keepOriginal ? null : ResolveLogo();
             var layout = await CheckLayoutAsync(sourceFile, cut, reframe, logoPath, outWidth, outHeight, ct).ConfigureAwait(false);
             foreach (var note in layout.Notes)
             {
                 log($"  Layout: {note}");
             }
 
-            var withCaptions = settings.Captions.Enabled && clipTranscript.Words.Count > 0 && options is not { NoCaptions: true };
+            var withCaptions = !keepOriginal && settings.Captions.Enabled && clipTranscript.Words.Count > 0 && options is not { NoCaptions: true };
             var laughs = info.HasAudio ? await FindLaughsAsync(sourceFile, cut, clipTranscript, info.AudioTracks.Count, ct).ConfigureAwait(false) : LaughResult.None;
 
             // Text first: the title goes into the file name.
@@ -194,7 +201,7 @@ public sealed class ClipPipeline(
             var camEdge = layout.CamEdge ?? (reframe is null && info.Height > info.Width ? settings.Logo.ExpectedCamEdge : null);
 
             // Bildaufteilung: only cam, only game or cam in the corner (needs the cam strip at the top).
-            var clipLayout = options?.Layout ?? settings.Cut.Layout;
+            var clipLayout = keepOriginal ? ClipLayout.Standard : options?.Layout ?? settings.Cut.Layout;
             LayoutPlan? layoutPlan = null;
             if (clipLayout != ClipLayout.Standard)
             {
@@ -217,7 +224,7 @@ public sealed class ClipPipeline(
 
             // Schnittstil: does the reaction zoom fit this clip (a clearly loud moment and a cam at the top)?
             ReactionPlan? reaction = null;
-            if (settings.Cut.ReactionZoom && info.HasAudio && clipLayout != ClipLayout.CamOnly)
+            if (!keepOriginal && settings.Cut.ReactionZoom && info.HasAudio && clipLayout != ClipLayout.CamOnly)
             {
                 try
                 {
@@ -258,8 +265,8 @@ public sealed class ClipPipeline(
 
             // Word captions and the hook line (title at the top for the first seconds, like big streamers' shorts)
             string? assName = null;
-            var hook = settings.Captions.HookEnabled ? CaptionBuilder.HookText(text.ScreenHook) : null;
-            if (settings.Captions.HookEnabled && hook is null)
+            var hook = settings.Captions.HookEnabled && !keepOriginal ? CaptionBuilder.HookText(text.ScreenHook) : null;
+            if (settings.Captions.HookEnabled && hook is null && !keepOriginal)
             {
                 log(text.Source == "Claude"
                     ? "  Hook-Text oben: keiner (nichts, was eine Überschrift braucht, oder ein laufendes Gespräch)"
@@ -278,7 +285,7 @@ public sealed class ClipPipeline(
 
             // Background music: the song the clip had before, otherwise one from the music folder.
             string? music = null;
-            if (settings.Audio.MusicEnabled)
+            if (settings.Audio.MusicEnabled && !keepOriginal)
             {
                 music = previous?.Edit?.Music is { Length: > 0 } before && File.Exists(before)
                     ? before
@@ -295,7 +302,7 @@ public sealed class ClipPipeline(
             }
 
             // Jump zoom at up to 3 laughs (not at the start where the hook is, not during the reaction zoom).
-            var punchIns = settings.Cut.LaughZoom
+            var punchIns = settings.Cut.LaughZoom && !keepOriginal
                 ? laughs.Moments
                     .Where(t => t >= settings.Captions.HookSeconds && t < cut.Duration - 0.5)
                     .Where(t => reaction is null || t < reaction.Start - 0.5 || t > reaction.End + 0.5)
@@ -308,13 +315,22 @@ public sealed class ClipPipeline(
                 log($"  Zoom bei Lachern: {string.Join(", ", punchIns.Select(p => $"{p.Start:0.0} s"))}");
             }
 
-            var job = new RenderJob(Path.GetFullPath(sourceFile), tmpOut, cut, outWidth, outHeight, assName, logoPath, settings.Logo, layout.LogoCenterY, reframe, layout.UseCover, info.AudioTracks.Count, audioPlan, reaction, punchIns, layoutPlan);
-            log("  Video wird gerendert ...");
-            await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath, RenderCommand.Build(job), work.FullName, ct).ConfigureAwait(false);
+            if (keepOriginal)
+            {
+                // Same picture, sound and quality: only copied into an MP4 (no new encoding).
+                log("  Unverändert: Video wird nur kopiert (kein Schnitt, kein Hochformat, keine Untertitel, kein Logo, keine Musik)");
+                await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath, KeepOriginalCommand(Path.GetFullPath(sourceFile), tmpOut), work.FullName, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                var job = new RenderJob(Path.GetFullPath(sourceFile), tmpOut, cut, outWidth, outHeight, assName, logoPath, settings.Logo, layout.LogoCenterY, reframe, layout.UseCover, info.AudioTracks.Count, audioPlan, reaction, punchIns, layoutPlan);
+                log("  Video wird gerendert ...");
+                await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath, RenderCommand.Build(job), work.FullName, ct).ConfigureAwait(false);
+            }
 
             // Intro/outro around the clip (second run, so cut, captions and zooms keep their clip times).
-            var intro = await PartAsync(settings.Cut.IntroPath, "Intro", ct).ConfigureAwait(false);
-            var outro = await PartAsync(settings.Cut.OutroPath, "Outro", ct).ConfigureAwait(false);
+            var intro = keepOriginal ? null : await PartAsync(settings.Cut.IntroPath, "Intro", ct).ConfigureAwait(false);
+            var outro = keepOriginal ? null : await PartAsync(settings.Cut.OutroPath, "Outro", ct).ConfigureAwait(false);
             if (intro is not null || outro is not null)
             {
                 var rendered = await ffmpeg.ProbeAsync(tmpOut, ct).ConfigureAwait(false);
@@ -356,7 +372,8 @@ public sealed class ClipPipeline(
                 CutStart = cut.Start, CutEnd = cut.End,
                 Mode = reframe?.Mode.ToString() ?? "", Cam = reframe?.Cam,
                 Words = clipTranscript.Words.Select(w => new WordInfo { Text = w.Text, Start = Math.Round(w.Start, 3), End = Math.Round(w.End, 3) }).ToList(),
-                NoCaptions = options is { NoCaptions: true },
+                NoCaptions = options is { NoCaptions: true } || keepOriginal,
+                KeepOriginal = keepOriginal,
                 Music = music,
                 ReactionAt = reaction?.Peak,
                 Layout = options?.Layout?.ToString(),
@@ -490,6 +507,10 @@ public sealed class ClipPipeline(
             return await new TemplateClipWriter().WriteAsync(context, ct).ConfigureAwait(false);
         }
     }
+
+    /// <summary>ffmpeg: every stream copied as it is into an MP4 (picture, all sound tracks, no new encoding).</summary>
+    internal static List<string> KeepOriginalCommand(string source, string output) =>
+        ["-v", "error", "-y", "-i", source, "-map", "0:v", "-map", "0:a?", "-c", "copy", "-map_metadata", "0", "-movflags", "+faststart", output];
 
     private string? ResolveLogo()
     {

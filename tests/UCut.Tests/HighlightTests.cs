@@ -190,3 +190,15 @@ public class CutRoomKeyframeTests
         Assert.Equal(p.Segments[0].TransformAt(13).Scale, p.Segments[1].TransformAt(13).Scale, 6);
     }
 }
+
+public class KeepOriginalTests
+{
+    [Fact]
+    public void Unveraendert_kopiert_nur_ohne_neu_zu_kodieren()
+    {
+        var args = UCut.Pipeline.ClipPipeline.KeepOriginalCommand("in.mkv", "out.mp4");
+        Assert.Contains("copy", args);
+        Assert.DoesNotContain("libx264", args);
+        Assert.Contains("0:a?", args);
+    }
+}
