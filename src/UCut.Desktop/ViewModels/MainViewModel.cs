@@ -416,6 +416,21 @@ internal sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Saves the Zeitraffer-Highlight choices without touching the other settings.</summary>
+    public void SaveStoryReel(Action<UCut.Settings.StoryReelSettings> change)
+    {
+        change(Engine.Settings.StoryReel);
+        try
+        {
+            var s = SettingsStore.Load(SettingsPath);
+            change(s.StoryReel);
+            SettingsStore.Save(s, SettingsPath);
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            Log.Write($"Einstellung nicht gespeichert: {ex.Message}");
+        }
+    }
+
     public void SaveHighlight(Action<UCut.Settings.HighlightSettings> change)
     {
         change(Engine.Settings.Highlight);

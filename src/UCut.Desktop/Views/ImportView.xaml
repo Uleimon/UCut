@@ -33,10 +33,24 @@
                     <WrapPanel Margin="0,4,0,6">
                         <RadioButton Style="{StaticResource FilterChip}" GroupName="mode" Content="✂ Clips (wie bisher)" IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=clips}"/>
                         <RadioButton Style="{StaticResource FilterChip}" GroupName="mode" Content="⏩ Zeitraffer-Highlight" IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=highlight}"/>
+                        <RadioButton Style="{StaticResource FilterChip}" GroupName="mode" Content="🎬 Story-Reel" IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=story}"
+                                     ToolTip="Nach deiner Auto-Schnitt-Anleitung: eine Story pro Video, jede Pause raus, Punch-ins, Hook, Pointe, Endkarte"/>
                         <RadioButton Style="{StaticResource FilterChip}" GroupName="mode" Content="🔒 Unverändert lassen" IsChecked="{Binding Mode, Converter={StaticResource Eq}, ConverterParameter=keep}"
                                      ToolTip="Das Video bleibt genau so, wie es ist (kein Schnitt, kein Hochformat, keine Untertitel, kein Logo, keine Musik). Es bekommt nur Titel und Hashtags."/>
                         <CheckBox Content="Jedes Mal fragen, wenn ich Videos hinzufüge" IsChecked="{Binding AskOnImport}" VerticalAlignment="Center" Margin="16,0,0,8"/>
                     </WrapPanel>
+                    <StackPanel Visibility="{Binding IsStory, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                   Text="Nach deiner Auto-Schnitt-Anleitung: Claude sucht die stärkste Story (Aufbau, Eskalation, Pointe, Reaktion), jede Pause über 0,15 s fliegt raus, Facecam-Punch-ins, Slow-Zoom, grüne Pointe, Hook mit Emoji, Untertitel, eigene Soundeffekte, Endkarte ULEIMON, −14 LUFS. Ergebnis in „Fertig“, Storyboard in „Storyboards“. Braucht 1080x1920 mit 3 Tonspuren und den Claude-Schlüssel."/>
+                        <WrapPanel>
+                            <Button Style="{StaticResource Primary}" Command="{Binding RawFolderCommand}" Margin="0,0,8,8">
+                                <TextBlock Text="Neue Rohvideos jetzt abarbeiten" Foreground="White"/>
+                            </Button>
+                            <Button Content="Rohvideo-Ordner öffnen" Command="{Binding OpenRawFolderCommand}" Margin="0,0,16,8"/>
+                            <CheckBox Content="Alle 10 Minuten selbst nachschauen" IsChecked="{Binding StoryAutoCheck}" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Subtle}" Text="{Binding RawFolder, Mode=OneWay, StringFormat=Rohvideo-Ordner: {0}}"/>
+                    </StackPanel>
                     <StackPanel Visibility="{Binding IsHighlight, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"
                                    Text="Aus jeder Aufnahme wird EIN kurzes Video: Das Spiel läuft im Zeitraffer, sobald du redest wird es normal mit Untertiteln, danach wieder Zeitraffer. Nur die besten Szenen kommen rein (Reden, Lachen, Schreien; mit Claude-Schlüssel sucht Claude die besten aus). Hochformat, Logo, Hook und Musik wie bei Clips."/>

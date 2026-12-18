@@ -42,6 +42,7 @@ public sealed class UCutSettings
     public TabletSettings Tablet { get; set; } = new();
     public AudioSettings Audio { get; set; } = new();
     public HighlightSettings Highlight { get; set; } = new();
+    public StoryReelSettings StoryReel { get; set; } = new();
 
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -423,4 +424,14 @@ public sealed class HighlightSettings
 
     /// <summary>About how long the highlight video gets.</summary>
     public int Seconds { get; set; } = 60;
+}
+
+/// <summary>"Story-Reel" after Ulei's Auto-Schnitt instructions: one story per raw video, cut tight, with punch-ins, hook and end card.</summary>
+public sealed class StoryReelSettings
+{
+    /// <summary>Folder with the raw videos (empty = "Rohvideo" in the output folder). UClip never changes anything in it.</summary>
+    public string RawFolder { get; set; } = "";
+
+    /// <summary>Look for new raw videos every 10 minutes while UClip is idle.</summary>
+    public bool AutoCheck { get; set; }
 }

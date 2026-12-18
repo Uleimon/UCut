@@ -406,6 +406,89 @@ public sealed class UCutEngine : IDisposable
         }
     }
 
+    /// <summary>Plans the story of a reel; null = Claude (with the key). Tests put a fixed plan here.</summary>
+    public UCut.Reels.StoryReelBuilder.PlanFunc? StoryPlanner { get; set; }
+
+    public string StoryRawFolder => UCut.Reels.RawVideos.RawFolder(Settings.OutputFolder, Settings.StoryReel.RawFolder);
+
+    /// <summary>Raw videos that wait for a story reel (oldest first).</summary>
+    public IReadOnlyList<string> PendingRawVideos() =>
+        UCut.Reels.RawVideos.Pending(StoryRawFolder, UCut.Reels.RawVideos.Load(UCut.Reels.RawVideos.ToolFolder(Settings.OutputFolder)), DateTime.Now);
+
+    /// <summary>Ulei's Auto-Schnitt for every new video in the raw folder.</summary>
+    public Task<BatchResult> ProcessRawFolderAsync(IProgress<BatchProgress>? progress = null, CancellationToken ct = default) =>
+        StoryReelsAsync(null, progress, ct);
+
+    /// <summary>
+    /// Story reels from the given videos (null = the new ones in the raw folder). Each video gets up to two reels in "Fertig",
+    /// a storyboard in "Storyboards" and a line in _Werkzeug\verarbeitet.json. The videos themselves are only read.
+    /// </summary>
+    public async Task<BatchResult> StoryReelsAsync(IReadOnlyList<string>? videos, IProgress<BatchProgress>? progress = null, CancellationToken ct = default)
+    {
+        var tools = UCut.Reels.RawVideos.ToolFolder(Settings.OutputFolder);
+        if (!UCut.Reels.RawVideos.TryLock(tools, DateTime.Now))
+        {
+            Log.Write("Story-Reel: es läuft schon ein Durchgang (_Werkzeug\\auto.lock ist jünger als 3 Stunden).");
+            return new BatchResult(0, 0, false);
+        }
+
+        int done = 0, failed = 0, total = 0;
+        try
+        {
+            var processed = UCut.Reels.RawVideos.Load(tools);
+            var list = videos?.ToList() ?? UCut.Reels.RawVideos.Pending(StoryRawFolder, processed, DateTime.Now);
+            total = list.Count;
+            if (videos is null)
+            {
+                Log.Write(list.Count == 0 ? $"Story-Reel: keine neuen Rohvideos in {StoryRawFolder}." : $"Story-Reel: {list.Count} neue(s) Rohvideo(s) in {StoryRawFolder}.");
+            }
+
+            var planner = StoryPlanner ?? (Settings.Writer.UseClaude && ClaudeClipWriter.IsAvailable ? new UCut.Reels.ClaudeStoryWriter(Settings.Writer.Model).PlanAsync : null);
+            for (var i = 0; i < list.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                var video = list[i];
+                var name = Path.GetFileName(video);
+                Log.Write($"Story-Reel: {name}");
+                var game = await ClipImport.ChooseGameAsync(video, null, Settings.Games, Games, DateTime.Now, GameAround).ConfigureAwait(false);
+                var builder = new UCut.Reels.StoryReelBuilder(Ffmpeg, _transcriber, Log.Write, Settings.OutputFolder) { Planner = planner, Game = game.FolderName };
+                var step = new Progress<string>(s => progress?.Report(new BatchProgress(i, list.Count, $"{name}: {s}")));
+                UCut.Reels.RawResult result;
+                try
+                {
+                    progress?.Report(new BatchProgress(i, list.Count, $"{name}: Format prüfen"));
+                    result = await builder.BuildAsync(video, step, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (IsClipError(ex, ct))
+                {
+                    Log.Write($"  Story-Reel ging nicht: {ex.Message}");
+                    result = new UCut.Reels.RawResult("fehler", [], ex.Message, null);
+                }
+
+                processed[name] = UCut.Reels.RawVideos.ToEntry(result, DateTime.Now);
+                UCut.Reels.RawVideos.Save(tools, processed);
+                if (result.Status == "fehler")
+                {
+                    failed++;
+                    continue;
+                }
+
+                done++;
+                foreach (var reel in result.Reels)
+                {
+                    var metaPath = Path.ChangeExtension(reel.Video, ".json");
+                    ClipFinished?.Invoke(new ClipResult(reel.Video, metaPath, UCut.Metadata.ClipMetadata.Load(metaPath)));
+                }
+            }
+        }
+        finally
+        {
+            UCut.Reels.RawVideos.Unlock(tools);
+        }
+
+        return Finish(done, failed, total, ct, progress);
+    }
+
     /// <summary>
     /// Videos in the Aitum folder since <see cref="UCutSettings.WatchSince"/> that have no finished clip yet, oldest first.
     /// </summary>

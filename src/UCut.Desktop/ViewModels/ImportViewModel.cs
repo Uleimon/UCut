@@ -42,12 +42,25 @@ internal sealed class ImportViewModel : ObservableObject
                 LongVideo = file;
             }
         });
+        RawFolderCommand = new AsyncCommand(() => RunRawFolderAsync(true), () => !_main.JobRunning);
+        OpenRawFolderCommand = new RelayCommand(_ =>
+        {
+            System.IO.Directory.CreateDirectory(RawFolder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(RawFolder) { UseShellExecute = true });
+        });
+        if (System.Windows.Application.Current is not null)
+        {
+            StartRawTimer();
+        }
+
         FindMomentsCommand = new AsyncCommand(FindMomentsAsync, () => System.IO.File.Exists(LongVideo.Trim().Trim('"')) && !_main.JobRunning);
     }
 
     public ObservableCollection<QueueItem> Items { get; } = [];
     public ObservableCollection<string> KnownGames { get; } = [];
 
+    public AsyncCommand RawFolderCommand { get; }
+    public RelayCommand OpenRawFolderCommand { get; }
     public RelayCommand AddFilesCommand { get; }
     public RelayCommand AddFolderCommand { get; }
     public RelayCommand RemoveCommand { get; }
@@ -89,13 +102,13 @@ internal sealed class ImportViewModel : ObservableObject
         });
     }
 
-    /// <summary>"clips" = normal clips, "highlight" = one Zeitraffer-Highlight video per video, "keep" = unverändert lassen.</summary>
+    /// <summary>"clips" = normal clips, "highlight" = one Zeitraffer-Highlight video per video, "keep" = unverändert lassen, "story" = Story-Reel.</summary>
     public string Mode
     {
-        get => _main.Engine.Settings.Highlight.Mode is "highlight" or "keep" ? _main.Engine.Settings.Highlight.Mode : "clips";
+        get => _main.Engine.Settings.Highlight.Mode is "highlight" or "keep" or "story" ? _main.Engine.Settings.Highlight.Mode : "clips";
         set
         {
-            if (value is not ("clips" or "highlight" or "keep") || value == Mode)
+            if (value is not ("clips" or "highlight" or "keep" or "story") || value == Mode)
             {
                 return;
             }
@@ -103,10 +116,112 @@ internal sealed class ImportViewModel : ObservableObject
             _main.SaveHighlight(h => h.Mode = value);
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsHighlight));
+            OnPropertyChanged(nameof(IsStory));
         }
     }
 
     public bool IsHighlight => Mode == "highlight";
+
+    public bool IsStory => Mode == "story";
+
+    /// <summary>Where the raw videos for story reels are (G:\Clips\Rohvideo by default).</summary>
+    public string RawFolder => _main.Engine.StoryRawFolder;
+
+    public bool StoryAutoCheck
+    {
+        get => _main.Engine.Settings.StoryReel.AutoCheck;
+        set
+        {
+            _main.SaveStoryReel(s => s.AutoCheck = value);
+            OnPropertyChanged();
+        }
+    }
+
+    private System.Windows.Threading.DispatcherTimer? _rawTimer;
+
+    /// <summary>Every 10 minutes: new raw videos are turned into story reels when UClip has nothing else to do.</summary>
+    private void StartRawTimer()
+    {
+        _rawTimer = new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMinutes(10), System.Windows.Threading.DispatcherPriority.Background, async (_, _) =>
+        {
+            if (!StoryAutoCheck || _main.JobRunning || !ClaudeReady)
+            {
+                return;
+            }
+
+            var pending = await Task.Run(() => _main.Engine.PendingRawVideos().Count).ConfigureAwait(true);
+            if (pending > 0 && !_main.JobRunning)
+            {
+                await RunRawFolderAsync(false).ConfigureAwait(true);
+            }
+        }, System.Windows.Application.Current.Dispatcher);
+    }
+
+    private static bool ClaudeReady => UCut.Analysis.ClaudeClipWriter.IsAvailable;
+
+    private async Task RunRawFolderAsync(bool fromButton)
+    {
+        if (!ClaudeReady)
+        {
+            _main.Dialogs.Info("UClip", "Für Story-Reels braucht UClip deinen Claude-Schlüssel (Einstellungen → Claude).");
+            return;
+        }
+
+        var engine = _main.Engine;
+        await _main.RunJobAsync("Story-Reels aus dem Rohvideo-Ordner", (progress, ct) => engine.ProcessRawFolderAsync(progress, ct), r =>
+        {
+            if (!fromButton)
+            {
+                return;
+            }
+
+            if (r.Failed > 0)
+            {
+                _main.Dialogs.Info("UClip", $"{r.Done} Rohvideo(s) fertig, {r.Failed} mit Fehler. Details stehen im Protokoll.");
+            }
+            else if (r.Done == 0 && !r.Cancelled)
+            {
+                _main.Dialogs.Info("UClip", $"Keine neuen Rohvideos in {RawFolder}. (Videos, die in den letzten 5 Minuten geändert wurden, warten noch.)");
+            }
+            else if (r.Done > 0)
+            {
+                _main.Page = "library";
+            }
+        }).ConfigureAwait(true);
+    }
+
+    private async Task StartStoryAsync()
+    {
+        if (!ClaudeReady)
+        {
+            _main.Dialogs.Info("UClip", "Für Story-Reels braucht UClip deinen Claude-Schlüssel (Einstellungen → Claude).");
+            return;
+        }
+
+        var todo = Items.Where(i => i.Status != "fertig").ToList();
+        foreach (var i in todo)
+        {
+            i.Status = "wartet";
+        }
+
+        var engine = _main.Engine;
+        await _main.RunJobAsync($"Story-Reels aus {todo.Count} Video(s)", (progress, ct) => engine.StoryReelsAsync(todo.Select(t => t.Path).ToList(), progress, ct), r =>
+        {
+            foreach (var i in todo)
+            {
+                i.Status = r.Cancelled ? "abgebrochen" : "fertig (siehe Protokoll)";
+            }
+
+            if (r.Failed > 0)
+            {
+                _main.Dialogs.Info("UClip", $"{r.Done} Video(s) fertig, {r.Failed} mit Fehler. Details stehen im Protokoll.");
+            }
+            else if (r.Done > 0 && !r.Cancelled)
+            {
+                _main.Page = "library";
+            }
+        }).ConfigureAwait(true);
+    }
 
     public bool AskOnImport
     {
@@ -155,6 +270,7 @@ internal sealed class ImportViewModel : ObservableObject
                 [
                     ("clips", "✂ Clips machen", "Wie bisher: Schnitt, Hochformat, Untertitel, Logo, Hook, Musik."),
                     ("highlight", "⏩ Zeitraffer-Highlight", "EIN kurzes Video pro Aufnahme: Spiel im Zeitraffer, Reden normal mit Untertiteln, nur die besten Szenen."),
+                    ("story", "🎬 Story-Reel", "Nach deiner Auto-Schnitt-Anleitung: Claude sucht die Story, jede Pause raus, Punch-ins, Hook, Pointe, Endkarte. Landet in „Fertig“ mit Storyboard."),
                     ("keep", "🔒 Unverändert lassen", "Das Video bleibt genau so, wie es ist. Es bekommt nur Titel, Hashtags und kommt in die Bibliothek."),
                 ], Mode) ?? Mode;
         }
@@ -183,6 +299,12 @@ internal sealed class ImportViewModel : ObservableObject
         if (IsHighlight)
         {
             await StartHighlightsAsync().ConfigureAwait(true);
+            return;
+        }
+
+        if (IsStory)
+        {
+            await StartStoryAsync().ConfigureAwait(true);
             return;
         }
 
