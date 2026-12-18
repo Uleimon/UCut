@@ -57,6 +57,9 @@ public sealed class StoryPlan
     /// <summary>Good moments that were not used (for another reel), as text for the storyboard.</summary>
     public List<string> Unused { get; set; } = [];
 
+    /// <summary>Claude (key), Claude Code (subscription) or the simple planner without AI.</summary>
+    public string PlannedBy { get; set; } = "";
+
     public string HookText => string.Join(' ', Hook.Select(h => h.Text));
 }
 

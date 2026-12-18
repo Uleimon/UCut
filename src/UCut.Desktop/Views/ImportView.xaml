@@ -41,7 +41,7 @@
                     </WrapPanel>
                     <StackPanel Visibility="{Binding IsStory, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"
-                                   Text="Nach deiner Auto-Schnitt-Anleitung: Claude sucht die stärkste Story (Aufbau, Eskalation, Pointe, Reaktion), jede Pause über 0,15 s fliegt raus, Facecam-Punch-ins, Slow-Zoom, grüne Pointe, Hook mit Emoji, Untertitel, eigene Soundeffekte, Endkarte ULEIMON, −14 LUFS. Ergebnis in „Fertig“, Storyboard in „Storyboards“. Braucht 1080x1920 mit 3 Tonspuren und den Claude-Schlüssel."/>
+                                   Text="Nach deiner Auto-Schnitt-Anleitung: Claude sucht die stärkste Story (Aufbau, Eskalation, Pointe, Reaktion), jede Pause über 0,15 s fliegt raus, Facecam-Punch-ins, Slow-Zoom, grüne Pointe, Hook mit Emoji, Untertitel, eigene Soundeffekte, Endkarte ULEIMON, −14 LUFS. Ergebnis in „Fertig“, Storyboard in „Storyboards“. Braucht 1080x1920 mit 3 Tonspuren. Die Story sucht Claude: mit Schlüssel, sonst über Claude Code (dein Abo), sonst ohne KI (lauteste Stelle)."/>
                         <WrapPanel>
                             <Button Style="{StaticResource Primary}" Command="{Binding RawFolderCommand}" Margin="0,0,8,8">
                                 <TextBlock Text="Neue Rohvideos jetzt abarbeiten" Foreground="White"/>

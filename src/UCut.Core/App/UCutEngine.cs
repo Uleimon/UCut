@@ -443,7 +443,16 @@ public sealed class UCutEngine : IDisposable
                 Log.Write(list.Count == 0 ? $"Story-Reel: keine neuen Rohvideos in {StoryRawFolder}." : $"Story-Reel: {list.Count} neue(s) Rohvideo(s) in {StoryRawFolder}.");
             }
 
-            var planner = StoryPlanner ?? (Settings.Writer.UseClaude && ClaudeClipWriter.IsAvailable ? new UCut.Reels.ClaudeStoryWriter(Settings.Writer.Model).PlanAsync : null);
+            var (planner, plannerName) = StoryPlanner is not null ? (StoryPlanner, "Test")
+                : !Settings.Writer.UseClaude ? (null, "")
+                : ClaudeClipWriter.IsAvailable ? (new UCut.Reels.ClaudeStoryWriter(Settings.Writer.Model).PlanAsync, "Claude (Schlüssel)")
+                : UCut.Reels.ClaudeCodeStoryWriter.Find() is { } cc ? (new UCut.Reels.ClaudeCodeStoryWriter(cc).PlanAsync, "Claude Code (dein Abo)")
+                : ((UCut.Reels.StoryReelBuilder.PlanFunc?)null, "");
+            if (list.Count > 0)
+            {
+                Log.Write(planner is null ? "Story-Reel: kein Claude gefunden, die Story wird ohne KI gesucht." : $"Story-Reel: die Story sucht {plannerName}.");
+            }
+
             for (var i = 0; i < list.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
@@ -451,7 +460,7 @@ public sealed class UCutEngine : IDisposable
                 var name = Path.GetFileName(video);
                 Log.Write($"Story-Reel: {name}");
                 var game = await ClipImport.ChooseGameAsync(video, null, Settings.Games, Games, DateTime.Now, GameAround).ConfigureAwait(false);
-                var builder = new UCut.Reels.StoryReelBuilder(Ffmpeg, _transcriber, Log.Write, Settings.OutputFolder) { Planner = planner, Game = game.FolderName };
+                var builder = new UCut.Reels.StoryReelBuilder(Ffmpeg, _transcriber, Log.Write, Settings.OutputFolder) { Planner = planner, PlannerName = plannerName, Game = game.FolderName };
                 var step = new Progress<string>(s => progress?.Report(new BatchProgress(i, list.Count, $"{name}: {s}")));
                 UCut.Reels.RawResult result;
                 try

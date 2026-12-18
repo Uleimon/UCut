@@ -181,6 +181,60 @@ public class StoryReelTests
         Assert.Contains("Tonspur", StoryReelBuilder.FormatProblem(new VideoInfo(1080, 1920, 60, true) { AudioTracks = ["a"] }), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Claude_Code_Antwort_wird_gelesen_auch_mit_Text_drumherum()
+    {
+        var stdout = "{\"type\":\"result\",\"is_error\":false,\"result\":\"Hier ist der Plan:\\n```json\\n{\\\"reels\\\":[],\\\"skip_reason\\\":\\\"nix\\\"}\\n```\"}";
+        var json = ClaudeCodeStoryWriter.ExtractJson(ClaudeCodeStoryWriter.ResultText(stdout));
+        Assert.Equal("nix", StoryPlanJson.Parse(json, 10).SkipReason);
+        Assert.Throws<InvalidOperationException>(() => ClaudeCodeStoryWriter.ResultText("{\"is_error\":true,\"result\":\"Limit erreicht\"}"));
+        Assert.Throws<InvalidDataException>(() => ClaudeCodeStoryWriter.ExtractJson("kein plan"));
+    }
+
+    /// <summary>Only with UCUT_CC_TEST: runs the real claude command (here it is not signed in, so it must fail cleanly).</summary>
+    [Fact]
+    public async Task Claude_Code_wird_wirklich_aufgerufen()
+    {
+        if (Environment.GetEnvironmentVariable("UCUT_CC_TEST") is null || ClaudeCodeStoryWriter.Find() is not { } exe)
+        {
+            return;
+        }
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => new ClaudeCodeStoryWriter(exe).PlanAsync("roh.mp4", 30, Say(1, Speaker.Ich, "hallo"), []));
+        Assert.StartsWith("Claude Code", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Ohne_KI_wird_die_lauteste_Stelle_die_Pointe()
+    {
+        const double step = 0.02;
+        var levels = Enumerable.Repeat(-50.0, (int)(60 / step)).ToList();
+        for (var i = (int)(40 / step); i < (int)(41.5 / step); i++)
+        {
+            levels[i] = -10; // loud laugh at 40 s
+        }
+
+        for (var i = (int)(30 / step); i < (int)(31 / step); i++)
+        {
+            levels[i] = -22;
+        }
+
+        List<ReelWord> words = [.. Say(15, Speaker.Ich, "okay", "wir", "gehen", "rein"), .. Say(25, Speaker.Vc, "pass", "auf"), .. Say(39.9, Speaker.Ich, "NEIN!")];
+        var answer = SimpleStoryPlanner.Plan("roh.mp4", 60, words, levels, step);
+        var plan = Assert.Single(answer.Reels);
+        var range = Assert.Single(plan.Ranges);
+        Assert.InRange(range.Start, 14, 15);
+        Assert.InRange(range.End, 43, 44);
+        Assert.Equal("NEIN", Assert.Single(plan.Pointe).Text);
+        Assert.Contains(plan.Big, b => b.Start <= 40 && b.End >= 40 && b.Shake);
+        Assert.Contains(plan.Big, b => b.Start <= 30.5 && b.End >= 30.5);
+        Assert.Single(plan.Hook, h => h.Green);
+
+        var silent = SimpleStoryPlanner.Plan("roh.mp4", 60, words, Enumerable.Repeat(-50.0, 3000).ToList(), step);
+        Assert.Empty(silent.Reels);
+        Assert.NotNull(silent.SkipReason);
+    }
+
     private sealed class FakeTranscriber(Func<string, Transcript> f) : ITranscriber
     {
         public Task<Transcript> TranscribeAsync(string wav16kMono, CancellationToken ct = default) => Task.FromResult(f(wav16kMono));

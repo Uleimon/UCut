@@ -68,8 +68,7 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
 
             step?.Report("Claude sucht die Story");
             var sheets = await ContactSheetsAsync(video, info.DurationSeconds, work.FullName, ct).ConfigureAwait(false);
-            var planner = Planner ?? throw new InvalidOperationException("Für Story-Reels braucht UClip den Claude-Schlüssel (Einstellungen).");
-            var answer = await planner(Path.GetFileName(video), info.DurationSeconds, words, sheets, ct).ConfigureAwait(false);
+            var answer = await PlanAsync(Path.GetFileName(video), info.DurationSeconds, words, levels, sheets, ct).ConfigureAwait(false);
             if (answer.Reels.Count == 0)
             {
                 var reason = answer.SkipReason ?? "Claude hat keine Story gefunden.";
@@ -98,6 +97,44 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
             }
         }
     }
+
+    /// <summary>Who planned it: Claude (key or Claude Code), and without Claude or when it fails (limit reached) the simple planner.</summary>
+    private async Task<StoryAnswer> PlanAsync(string videoName, double duration, List<ReelWord> words, List<double> levels, List<ContactSheet> sheets, CancellationToken ct)
+    {
+        if (Planner is not null)
+        {
+            try
+            {
+                var answer = await Planner(videoName, duration, words, sheets, ct).ConfigureAwait(false);
+                foreach (var r in answer.Reels)
+                {
+                    r.PlannedBy = PlannerName;
+                }
+
+                return answer;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested && ex is InvalidOperationException or InvalidDataException or IOException
+                                       or JsonException or HttpRequestException or OperationCanceledException or System.ComponentModel.Win32Exception)
+            {
+                log($"  {PlannerName} ging nicht ({ex.Message}). UClip sucht die Story jetzt ohne KI.");
+            }
+        }
+        else
+        {
+            log("  Kein Claude da (weder Schlüssel noch Claude Code): UClip sucht die Story ohne KI.");
+        }
+
+        var simple = SimpleStoryPlanner.Plan(videoName, duration, words, levels, LevelStep);
+        foreach (var r in simple.Reels)
+        {
+            r.PlannedBy = "ohne KI (lauteste Stelle)";
+        }
+
+        return simple;
+    }
+
+    /// <summary>Name of <see cref="Planner"/> for the log and the storyboard.</summary>
+    public string PlannerName { get; set; } = "Claude";
 
     private async Task<string> WriteNoteAsync(string name, string reason, CancellationToken ct)
     {
@@ -476,7 +513,8 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
         sb.AppendLine(Ci, $"**Status:** {(open.Count == 0 ? "fertig, alle Prüfungen bestanden" : "fertig, mit offenen Punkten")}  ");
         sb.AppendLine(Ci, $"**Quelle:** {source}  ");
         sb.AppendLine(Ci, $"**Reel:** {Path.GetFileName(reel)}  ");
-        sb.AppendLine(Ci, $"**Hook:** {plan.HookText} {plan.Emoji}");
+        sb.AppendLine(Ci, $"**Hook:** {plan.HookText} {plan.Emoji}  ");
+        sb.AppendLine(Ci, $"**Story gewählt von:** {plan.PlannedBy}");
         sb.AppendLine();
         sb.AppendLine("## Story");
         sb.AppendLine(plan.Story);

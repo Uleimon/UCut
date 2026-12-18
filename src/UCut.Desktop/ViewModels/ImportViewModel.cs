@@ -144,7 +144,7 @@ internal sealed class ImportViewModel : ObservableObject
     {
         _rawTimer = new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMinutes(10), System.Windows.Threading.DispatcherPriority.Background, async (_, _) =>
         {
-            if (!StoryAutoCheck || _main.JobRunning || !ClaudeReady)
+            if (!StoryAutoCheck || _main.JobRunning)
             {
                 return;
             }
@@ -157,16 +157,8 @@ internal sealed class ImportViewModel : ObservableObject
         }, System.Windows.Application.Current.Dispatcher);
     }
 
-    private static bool ClaudeReady => UCut.Analysis.ClaudeClipWriter.IsAvailable;
-
     private async Task RunRawFolderAsync(bool fromButton)
     {
-        if (!ClaudeReady)
-        {
-            _main.Dialogs.Info("UClip", "Für Story-Reels braucht UClip deinen Claude-Schlüssel (Einstellungen → Claude).");
-            return;
-        }
-
         var engine = _main.Engine;
         await _main.RunJobAsync("Story-Reels aus dem Rohvideo-Ordner", (progress, ct) => engine.ProcessRawFolderAsync(progress, ct), r =>
         {
@@ -192,12 +184,6 @@ internal sealed class ImportViewModel : ObservableObject
 
     private async Task StartStoryAsync()
     {
-        if (!ClaudeReady)
-        {
-            _main.Dialogs.Info("UClip", "Für Story-Reels braucht UClip deinen Claude-Schlüssel (Einstellungen → Claude).");
-            return;
-        }
-
         var todo = Items.Where(i => i.Status != "fertig").ToList();
         foreach (var i in todo)
         {
