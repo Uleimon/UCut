@@ -177,13 +177,25 @@ internal sealed class ImportViewModel : ObservableObject
         }, System.Windows.Application.Current.Dispatcher);
     }
 
-    private async Task RunRawFolderAsync(bool fromButton)
+    private bool AskForce(BatchResult r) =>
+        r.Blocked is { } why && _main.Dialogs.Confirm("Story-Reel",
+            $"Es läuft schon ein Story-Reel-Durchgang, oder eine alte Sperre ist liegen geblieben.\n\n{why}\n\n" +
+            "Läuft gerade wirklich nichts anderes in G:\\Clips (z. B. deine eigene Auto-Schnitt-Automatik)? Dann „Ja“: UClip löscht die Sperre und startet.");
+
+    private async Task RunRawFolderAsync(bool fromButton, bool force = false)
     {
         var engine = _main.Engine;
-        await _main.RunJobAsync("Story-Reels aus dem Rohvideo-Ordner", (progress, ct) => engine.ProcessRawFolderAsync(progress, ct), r =>
+        var again = false;
+        await _main.RunJobAsync("Story-Reels aus dem Rohvideo-Ordner", (progress, ct) => engine.ProcessRawFolderAsync(progress, force, ct), r =>
         {
             if (!fromButton)
             {
+                return;
+            }
+
+            if (r.Blocked is not null)
+            {
+                again = AskForce(r);
                 return;
             }
 
@@ -193,17 +205,24 @@ internal sealed class ImportViewModel : ObservableObject
             }
             else if (r.Done == 0 && !r.Cancelled)
             {
-                _main.Dialogs.Info("UClip", $"Keine neuen Rohvideos in {RawFolder}. (Videos, die in den letzten 5 Minuten geändert wurden, warten noch.)");
+                _main.Dialogs.Info("UClip", $"Keine neuen Rohvideos in {RawFolder}.\n\nVideos, die in den letzten 5 Minuten geändert wurden, warten noch. " +
+                    "Schon verarbeitete Videos stehen in _Werkzeug\\verarbeitet.json und werden übersprungen.\n\n" +
+                    "Ein Video nochmal machen: oben „Videos wählen …“, das Video auswählen und „Fertig machen“ klicken.");
             }
             else if (r.Done > 0)
             {
                 _main.Page = "library";
             }
         }).ConfigureAwait(true);
+        if (again)
+        {
+            await RunRawFolderAsync(true, true).ConfigureAwait(true);
+        }
     }
 
-    private async Task StartStoryAsync()
+    private async Task StartStoryAsync(bool force = false)
     {
+        var again = false;
         var todo = Items.Where(i => i.Status != "fertig").ToList();
         foreach (var i in todo)
         {
@@ -211,8 +230,19 @@ internal sealed class ImportViewModel : ObservableObject
         }
 
         var engine = _main.Engine;
-        await _main.RunJobAsync($"Story-Reels aus {todo.Count} Video(s)", (progress, ct) => engine.StoryReelsAsync(todo.Select(t => t.Path).ToList(), progress, ct), r =>
+        await _main.RunJobAsync($"Story-Reels aus {todo.Count} Video(s)", (progress, ct) => engine.StoryReelsAsync(todo.Select(t => t.Path).ToList(), progress, force, ct), r =>
         {
+            if (r.Blocked is not null)
+            {
+                foreach (var i in todo)
+                {
+                    i.Status = "wartet";
+                }
+
+                again = AskForce(r);
+                return;
+            }
+
             foreach (var i in todo)
             {
                 i.Status = r.Cancelled ? "abgebrochen" : "fertig (siehe Protokoll)";
@@ -227,6 +257,10 @@ internal sealed class ImportViewModel : ObservableObject
                 _main.Page = "library";
             }
         }).ConfigureAwait(true);
+        if (again)
+        {
+            await StartStoryAsync(true).ConfigureAwait(true);
+        }
     }
 
     public bool AskOnImport

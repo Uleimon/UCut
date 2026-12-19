@@ -166,6 +166,15 @@ public class StoryReelTests
             Assert.True(RawVideos.TryLock(tools, now)); // stale lock removed
             RawVideos.Unlock(tools);
             Assert.False(File.Exists(Path.Combine(tools, "auto.lock")));
+
+            // a lock UClip left behind (its process is gone) does not block; a foreign one does
+            File.WriteAllText(Path.Combine(tools, "auto.lock"), "UClip Story-Reel 2026-12-19 01:00:00 (Prozess 999999)");
+            Assert.True(RawVideos.TryLock(tools, now));
+            RawVideos.Unlock(tools);
+            File.WriteAllText(Path.Combine(tools, "auto.lock"), "Auto-Schnitt läuft");
+            Assert.False(RawVideos.TryLock(tools, now));
+            Assert.Contains("Auto-Schnitt läuft", RawVideos.LockText(tools, now), StringComparison.Ordinal);
+            RawVideos.Unlock(tools);
         }
         finally
         {

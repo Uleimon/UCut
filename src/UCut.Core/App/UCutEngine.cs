@@ -11,7 +11,11 @@ namespace UCut.App;
 
 public sealed record BatchProgress(int Done, int Total, string Current);
 
-public sealed record BatchResult(int Done, int Failed, bool Cancelled);
+public sealed record BatchResult(int Done, int Failed, bool Cancelled)
+{
+    /// <summary>Set when the job did not start because something else holds the lock (story reels).</summary>
+    public string? Blocked { get; init; }
+}
 
 public sealed record TwitchSearchResult(IReadOnlyList<ClipCandidate> Candidates, int Found, int AlreadyLoaded);
 
@@ -419,20 +423,27 @@ public sealed class UCutEngine : IDisposable
         UCut.Reels.RawVideos.Pending(StoryRawFolder, UCut.Reels.RawVideos.Load(UCut.Reels.RawVideos.ToolFolder(StoryFolder)), DateTime.Now);
 
     /// <summary>Ulei's Auto-Schnitt for every new video in the raw folder.</summary>
-    public Task<BatchResult> ProcessRawFolderAsync(IProgress<BatchProgress>? progress = null, CancellationToken ct = default) =>
-        StoryReelsAsync(null, progress, ct);
+    public Task<BatchResult> ProcessRawFolderAsync(IProgress<BatchProgress>? progress = null, bool force = false, CancellationToken ct = default) =>
+        StoryReelsAsync(null, progress, force, ct);
 
     /// <summary>
     /// Story reels from the given videos (null = the new ones in the raw folder). Each video gets up to two reels in "Fertig",
     /// a storyboard in "Storyboards" and a line in _Werkzeug\verarbeitet.json. The videos themselves are only read.
     /// </summary>
-    public async Task<BatchResult> StoryReelsAsync(IReadOnlyList<string>? videos, IProgress<BatchProgress>? progress = null, CancellationToken ct = default)
+    /// <param name="force">Remove a lock that someone else left (only after Ulei confirmed that nothing else runs).</param>
+    public async Task<BatchResult> StoryReelsAsync(IReadOnlyList<string>? videos, IProgress<BatchProgress>? progress = null, bool force = false, CancellationToken ct = default)
     {
         var tools = UCut.Reels.RawVideos.ToolFolder(StoryFolder);
+        if (force)
+        {
+            UCut.Reels.RawVideos.Unlock(tools);
+        }
+
         if (!UCut.Reels.RawVideos.TryLock(tools, DateTime.Now))
         {
-            Log.Write("Story-Reel: es läuft schon ein Durchgang (_Werkzeug\\auto.lock ist jünger als 3 Stunden).");
-            return new BatchResult(0, 0, false);
+            var why = UCut.Reels.RawVideos.LockText(tools, DateTime.Now);
+            Log.Write($"Story-Reel: es läuft schon ein Durchgang. {why}");
+            return new BatchResult(0, 0, false) { Blocked = why };
         }
 
         int done = 0, failed = 0, total = 0;

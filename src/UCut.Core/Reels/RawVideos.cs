@@ -44,7 +44,7 @@ public static class RawVideos
         var path = Path.Combine(toolFolder, "auto.lock");
         if (File.Exists(path))
         {
-            if (now - File.GetLastWriteTime(path) < LockValid)
+            if (now - File.GetLastWriteTime(path) < LockValid && !LeftByUClip(path))
             {
                 return false;
             }
@@ -63,6 +63,59 @@ public static class RawVideos
         {
             return false;
         }
+    }
+
+    /// <summary>A lock from UClip whose process is gone (UClip closed or crashed during a run): it may be removed at once.</summary>
+    internal static bool LeftByUClip(string path)
+    {
+        string text;
+        try
+        {
+            text = File.ReadAllText(path);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+
+        var m = System.Text.RegularExpressions.Regex.Match(text, @"^UClip Story-Reel .*\(Prozess (\d+)\)");
+        if (!m.Success || !int.TryParse(m.Groups[1].Value, out var pid))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById(pid);
+            return p.HasExited || !p.ProcessName.Contains("UClip", StringComparison.OrdinalIgnoreCase) && !p.ProcessName.Contains("UCut", StringComparison.OrdinalIgnoreCase) && !p.ProcessName.Contains("testhost", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (ArgumentException)
+        {
+            return true; // no such process
+        }
+    }
+
+    /// <summary>What the lock says and how old it is, for the question "trotzdem starten?".</summary>
+    public static string LockText(string toolFolder, DateTime now)
+    {
+        var path = Path.Combine(toolFolder, "auto.lock");
+        if (!File.Exists(path))
+        {
+            return "";
+        }
+
+        var age = now - File.GetLastWriteTime(path);
+        string text;
+        try
+        {
+            text = File.ReadAllText(path).Trim();
+        }
+        catch (IOException)
+        {
+            text = "";
+        }
+
+        return $"Die Sperre {path} ist {(int)age.TotalMinutes} Minuten alt{(text.Length > 0 ? $" ({(text.Length > 120 ? text[..120] : text)})" : "")}.";
     }
 
     public static void Unlock(string toolFolder)
