@@ -429,7 +429,10 @@ public sealed class HighlightSettings
 /// <summary>"Story-Reel" after Ulei's Auto-Schnitt instructions: one story per raw video, cut tight, with punch-ins, hook and end card.</summary>
 public sealed class StoryReelSettings
 {
-    /// <summary>Folder with the raw videos (empty = "Rohvideo" in the output folder). UClip never changes anything in it.</summary>
+    /// <summary>Main folder for story reels with Rohvideo, Fertig, Storyboards and _Werkzeug in it (empty = the output folder), e.g. G:\Clips.</summary>
+    public string Folder { get; set; } = "";
+
+    /// <summary>Folder with the raw videos (empty = "Rohvideo" in <see cref="Folder"/>). UClip never changes anything in it.</summary>
     public string RawFolder { get; set; } = "";
 
     /// <summary>Look for new raw videos every 10 minutes while UClip is idle.</summary>

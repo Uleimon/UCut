@@ -43,6 +43,23 @@ internal sealed class ImportViewModel : ObservableObject
             }
         });
         RawFolderCommand = new AsyncCommand(() => RunRawFolderAsync(true), () => !_main.JobRunning);
+        PickStoryFolderCommand = new RelayCommand(_ =>
+        {
+            if (_main.Dialogs.PickFolder("Story-Reel-Ordner wählen (z. B. G:\\Clips, darin liegt „Rohvideo“)") is not { } f)
+            {
+                return;
+            }
+
+            // picked the Rohvideo folder itself: its parent is the main folder
+            if (string.Equals(System.IO.Path.GetFileName(f.TrimEnd('\\', '/')), "Rohvideo", StringComparison.OrdinalIgnoreCase))
+            {
+                f = System.IO.Path.GetDirectoryName(f.TrimEnd('\\', '/')) ?? f;
+            }
+
+            _main.SaveStoryReel(s => { s.Folder = f; s.RawFolder = ""; });
+            OnPropertyChanged(nameof(RawFolder));
+            OnPropertyChanged(nameof(StoryFolder));
+        });
         OpenRawFolderCommand = new RelayCommand(_ =>
         {
             System.IO.Directory.CreateDirectory(RawFolder);
@@ -61,6 +78,7 @@ internal sealed class ImportViewModel : ObservableObject
 
     public AsyncCommand RawFolderCommand { get; }
     public RelayCommand OpenRawFolderCommand { get; }
+    public RelayCommand PickStoryFolderCommand { get; }
     public RelayCommand AddFilesCommand { get; }
     public RelayCommand AddFolderCommand { get; }
     public RelayCommand RemoveCommand { get; }
@@ -126,6 +144,8 @@ internal sealed class ImportViewModel : ObservableObject
 
     /// <summary>Where the raw videos for story reels are (G:\Clips\Rohvideo by default).</summary>
     public string RawFolder => _main.Engine.StoryRawFolder;
+
+    public string StoryFolder => _main.Engine.StoryFolder;
 
     public bool StoryAutoCheck
     {

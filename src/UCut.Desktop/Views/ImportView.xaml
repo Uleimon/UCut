@@ -49,7 +49,14 @@
                             <Button Content="Rohvideo-Ordner öffnen" Command="{Binding OpenRawFolderCommand}" Margin="0,0,16,8"/>
                             <CheckBox Content="Alle 10 Minuten selbst nachschauen" IsChecked="{Binding StoryAutoCheck}" VerticalAlignment="Center" Margin="0,0,0,8"/>
                         </WrapPanel>
-                        <TextBlock Style="{StaticResource Subtle}" Text="{Binding RawFolder, Mode=OneWay, StringFormat=Rohvideo-Ordner: {0}}"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Ordner wählen …" Command="{Binding PickStoryFolderCommand}" Margin="8,0,0,0"
+                                    ToolTip="Hauptordner wählen, z. B. G:\Clips. Darin: Rohvideo (deine Videos), Fertig (Reels), Storyboards, _Werkzeug"/>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource Subtle}" Text="{Binding RawFolder, Mode=OneWay, StringFormat=Rohvideos aus: {0}}"/>
+                                <TextBlock Style="{StaticResource Subtle}" Text="{Binding StoryFolder, Mode=OneWay, StringFormat=Reels und Storyboards nach: {0}\\Fertig und {0}\\Storyboards}"/>
+                            </StackPanel>
+                        </DockPanel>
                     </StackPanel>
                     <StackPanel Visibility="{Binding IsHighlight, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,0,0,8"

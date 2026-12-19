@@ -409,11 +409,14 @@ public sealed class UCutEngine : IDisposable
     /// <summary>Plans the story of a reel; null = Claude (with the key). Tests put a fixed plan here.</summary>
     public UCut.Reels.StoryReelBuilder.PlanFunc? StoryPlanner { get; set; }
 
-    public string StoryRawFolder => UCut.Reels.RawVideos.RawFolder(Settings.OutputFolder, Settings.StoryReel.RawFolder);
+    /// <summary>Main story reel folder (Rohvideo, Fertig, Storyboards, _Werkzeug), e.g. G:\Clips.</summary>
+    public string StoryFolder => string.IsNullOrWhiteSpace(Settings.StoryReel.Folder) ? Settings.OutputFolder : Settings.StoryReel.Folder;
+
+    public string StoryRawFolder => UCut.Reels.RawVideos.RawFolder(StoryFolder, Settings.StoryReel.RawFolder);
 
     /// <summary>Raw videos that wait for a story reel (oldest first).</summary>
     public IReadOnlyList<string> PendingRawVideos() =>
-        UCut.Reels.RawVideos.Pending(StoryRawFolder, UCut.Reels.RawVideos.Load(UCut.Reels.RawVideos.ToolFolder(Settings.OutputFolder)), DateTime.Now);
+        UCut.Reels.RawVideos.Pending(StoryRawFolder, UCut.Reels.RawVideos.Load(UCut.Reels.RawVideos.ToolFolder(StoryFolder)), DateTime.Now);
 
     /// <summary>Ulei's Auto-Schnitt for every new video in the raw folder.</summary>
     public Task<BatchResult> ProcessRawFolderAsync(IProgress<BatchProgress>? progress = null, CancellationToken ct = default) =>
@@ -425,7 +428,7 @@ public sealed class UCutEngine : IDisposable
     /// </summary>
     public async Task<BatchResult> StoryReelsAsync(IReadOnlyList<string>? videos, IProgress<BatchProgress>? progress = null, CancellationToken ct = default)
     {
-        var tools = UCut.Reels.RawVideos.ToolFolder(Settings.OutputFolder);
+        var tools = UCut.Reels.RawVideos.ToolFolder(StoryFolder);
         if (!UCut.Reels.RawVideos.TryLock(tools, DateTime.Now))
         {
             Log.Write("Story-Reel: es läuft schon ein Durchgang (_Werkzeug\\auto.lock ist jünger als 3 Stunden).");
@@ -460,7 +463,7 @@ public sealed class UCutEngine : IDisposable
                 var name = Path.GetFileName(video);
                 Log.Write($"Story-Reel: {name}");
                 var game = await ClipImport.ChooseGameAsync(video, null, Settings.Games, Games, DateTime.Now, GameAround).ConfigureAwait(false);
-                var builder = new UCut.Reels.StoryReelBuilder(Ffmpeg, _transcriber, Log.Write, Settings.OutputFolder) { Planner = planner, PlannerName = plannerName, Game = game.FolderName };
+                var builder = new UCut.Reels.StoryReelBuilder(Ffmpeg, _transcriber, Log.Write, StoryFolder) { Planner = planner, PlannerName = plannerName, Game = game.FolderName };
                 var step = new Progress<string>(s => progress?.Report(new BatchProgress(i, list.Count, $"{name}: {s}")));
                 UCut.Reels.RawResult result;
                 try
