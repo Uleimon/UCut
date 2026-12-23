@@ -584,6 +584,14 @@ public sealed class UCutEngine : IDisposable
         var made = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
+            if (Settings.RecycleRemuxedMkv)
+            {
+                foreach (var mkv in RemuxCleanup.Doubles(Settings.WatchFolder))
+                {
+                    await RemuxCleanup.RecycleIfSameAsync(mkv, Ffmpeg, Log.Write, ct).ConfigureAwait(false);
+                }
+            }
+
             // Clips Aitum saved while UCut was closed or "Auto" was off.
             var missed = MissedAitumClips();
             if (missed.Count > 0)
@@ -620,6 +628,12 @@ public sealed class UCutEngine : IDisposable
                 {
                     detected.TryRemove(file, out _);
                     Log.Write($"{Path.GetFileName(file)} übersprungen, die MP4 daneben wird genommen.");
+                    if (Settings.RecycleRemuxedMkv)
+                    {
+                        var mkv = file;
+                        _ = Task.Run(() => RemuxCleanup.RecycleIfSameAsync(mkv, Ffmpeg, Log.Write, ct), CancellationToken.None);
+                    }
+
                     continue;
                 }
 

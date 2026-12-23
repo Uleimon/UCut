@@ -80,6 +80,9 @@
                             <Button DockPanel.Dock="Right" Content="Wählen …" Command="{Binding BrowseCommand}" CommandParameter="watch" Margin="8,0,0,0"/>
                             <TextBox Text="{Binding WatchFolder}"/>
                         </DockPanel>
+                        <CheckBox Content="Doppelte Clips vom Remuxen aufräumen: die MKV in den Papierkorb, wenn die MP4 daneben fertig und gleich ist"
+                                  IsChecked="{Binding RecycleRemuxedMkv}" Margin="0,8,0,0"
+                                  ToolTip="OBS macht beim Remuxen aus jeder MKV eine MP4. Mit diesem Haken bleibt nur die MP4 (alle Tonspuren sind drin). Die MKV liegt danach im Papierkorb und kann von dort zurückgeholt werden."/>
                         <TextBlock Style="{StaticResource Field}" Text="Ausgabeordner (fertige Clips, ein Unterordner pro Spiel)"/>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Content="Wählen …" Command="{Binding BrowseCommand}" CommandParameter="output" Margin="8,0,0,0"/>

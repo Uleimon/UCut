@@ -9,6 +9,9 @@ public sealed class UCutSettings
     /// <summary>Folder where Aitum Vertical (or OBS) saves the vertical replays/clips.</summary>
     public string WatchFolder { get; set; } = "";
 
+    /// <summary>OBS remux makes every clip twice: put the MKV into the recycle bin when the MP4 next to it is complete and the same.</summary>
+    public bool RecycleRemuxedMkv { get; set; }
+
     /// <summary>Volume of every player in the window, 0 to 1.</summary>
     public double Volume { get; set; } = 0.3;
 
