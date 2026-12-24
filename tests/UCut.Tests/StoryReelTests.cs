@@ -91,7 +91,7 @@ public class StoryReelTests
         Assert.Contains("🎧", ass, StringComparison.Ordinal);
         Assert.Contains("Style: Cap,Impact", ass, StringComparison.Ordinal);
         Assert.Contains("{\\c&H3DFF3D&}SICHER", ass, StringComparison.Ordinal); // exactly the keyword is green
-        Assert.Contains("😭", ass, StringComparison.Ordinal);
+        Assert.Contains(",Emoji,,", ass, StringComparison.Ordinal); // 😭 drawn in colour
         Assert.Contains("ULEIMON", ass, StringComparison.Ordinal);
         Assert.Contains("Twitch: Uleimon\\NYouTube: Uleimon", ass, StringComparison.Ordinal);
         Assert.Contains("Dialogue: 4,0:00:08.00,0:00:11.00,Card", ass, StringComparison.Ordinal);
