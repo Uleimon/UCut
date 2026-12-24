@@ -98,6 +98,30 @@ public class StoryReelTests
     }
 
     [Fact]
+    public void Hook_Emojis_werden_farbig_gezeichnet()
+    {
+        foreach (var e in new[] { "😭", "🫣", "🤡", "🔥", "💀" })
+        {
+            Assert.True(ReelEmoji.CanDraw(e), e);
+        }
+
+        var plan = StoryPlanJson.Parse(PlanJson, 12).Reels[0];
+        var ass = ReelAss.Build(plan, [], [], 8, 3);
+        Assert.Contains(",Emoji,,", ass, StringComparison.Ordinal);
+        Assert.DoesNotContain("😭", ass, StringComparison.Ordinal); // drawn, not as font glyph
+        Assert.Contains("\\h\\h", ass, StringComparison.Ordinal);
+
+        if (Environment.GetEnvironmentVariable("UCUT_EMOJI_OUT") is { } dir)
+        {
+            foreach (var e in new[] { "😭", "🫣", "🤡", "🔥", "💀" })
+            {
+                plan.Emoji = e;
+                File.WriteAllText(Path.Combine(dir, $"e{char.ConvertToUtf32(e, 0):X}.ass"), ReelAss.Build(plan, [], [], 8, 3));
+            }
+        }
+    }
+
+    [Fact]
     public void Effekte_kommen_in_Reel_Zeit_und_Punch_ins_dauern_mindestens_eine_halbe_Sekunde()
     {
         var plan = StoryPlanJson.Parse(PlanJson, 12).Reels[0];

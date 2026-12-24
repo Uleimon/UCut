@@ -136,6 +136,7 @@ public static partial class ReelAss
         sb.AppendLine(ci, $"Style: Cap,Impact,{capSize},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,{Math.Round(capSize * 0.11)},2,5,40,40,0,1");
         sb.AppendLine(ci, $"Style: Hook,Impact,{hookSize},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,{Math.Round(hookSize * 0.12)},3,5,40,40,0,1");
         sb.AppendLine(ci, $"Style: Pointe,Impact,{pointeSize},{Ass(Green)},{Ass(Green)},&H00000000,&H80000000,0,0,0,0,100,100,2,0,1,{Math.Round(pointeSize * 0.09)},4,5,40,40,0,1");
+        sb.AppendLine("Style: Emoji,Arial,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1");
         sb.AppendLine(ci, $"Style: Card,Impact,{(int)(width * 0.16)},{Ass("#E3262E")},{Ass("#E3262E")},&H00000000,&H80000000,0,0,0,0,100,100,4,0,1,6,0,5,40,40,0,1");
         sb.AppendLine(ci, $"Style: CardSub,Arial,{(int)(width * 0.052)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,3,0,5,40,40,0,1");
         sb.AppendLine();
@@ -160,20 +161,43 @@ public static partial class ReelAss
             sb.AppendLine(ci, $"Dialogue: 0,{T(c.Start)},{T(c.End)},Cap,,0,0,0,,{{\\pos({x},{capY}){fit}\\fscx{Pct(k * 0.85)}\\fscy{Pct(k * 0.85)}\\t(0,90,\\fscx{Pct(k)}\\fscy{Pct(k)})}}{vc}{Esc(text)}");
         }
 
-        // hook: first seconds, between cam and game (over the overlay band)
+        // hook: first seconds, a bit below the middle of the cam/game border (over the overlay band); the emoji drawn in colour
         var lines = HookLines(plan.Hook, plan.Emoji, hookSize, width);
         if (lines.Count > 0)
         {
+            var drawn = ReelEmoji.CanDraw(plan.Emoji);
             var green = $"\\c{CaptionBuilder.ToAssColor(Green)}";
+            var emojiSize = hookSize * 1.05;
+            var gap = hookSize * 0.35;
+            var space = Math.Max(1, TextFit.Width(" ", "Impact", hookSize));
+            var reserve = (int)Math.Ceiling((gap + emojiSize) / space);
             var parts = lines.Select((line, li) =>
             {
                 var t = string.Join(' ', line.Select(w => w.Green ? $"{{{green}}}{Esc(w.Word)}{{\\c&H00FFFFFF&}}" : Esc(w.Word)));
-                return li == lines.Count - 1 && plan.Emoji.Length > 0 ? $"{t} {{\\fn{EmojiFont}}}{Esc(plan.Emoji)}{{\\fnImpact}}" : t;
+                if (li != lines.Count - 1 || plan.Emoji.Length == 0)
+                {
+                    return t;
+                }
+
+                return drawn ? t + string.Concat(Enumerable.Repeat("\\h", reserve)) : $"{t} {{\\fn{EmojiFont}}}{Esc(plan.Emoji)}{{\\fnImpact}}";
             });
-            var widest = lines.Max(l => TextFit.Width(string.Join(' ', l.Select(w => w.Word)), "Impact", hookSize)) + (plan.Emoji.Length > 0 ? hookSize * 1.1 : 0);
+            var lineWidths = lines.Select(l => TextFit.Width(string.Join(' ', l.Select(w => w.Word)), "Impact", hookSize)).ToList();
+            var widest = lineWidths.Select((w, i) => i == lines.Count - 1 && plan.Emoji.Length > 0 ? w + (reserve * space) : w).Max();
             var k = TextFit.Scale(widest + 30, width * 0.92);
             var fit = k < 1 ? string.Create(ci, $"\\fscx{Pct(k)}\\fscy{Pct(k)}") : "";
-            sb.AppendLine(ci, $"Dialogue: 2,{T(0)},{T(Math.Min(hookSeconds, reelSeconds))},Hook,,0,0,0,,{{\\pos({x},{(int)(height * 0.44)}){fit}\\fad(0,200)}}{string.Join("\\N", parts)}");
+            var hookY = (int)(height * HookY);
+            var hookEnd = T(Math.Min(hookSeconds, reelSeconds));
+            sb.AppendLine(ci, $"Dialogue: 2,{T(0)},{hookEnd},Hook,,0,0,0,,{{\\pos({x},{hookY}){fit}\\fad(0,200)}}{string.Join("\\N", parts)}");
+            if (drawn)
+            {
+                var lineHeight = hookSize * 1.2 * k;
+                var lastY = hookY + ((lines.Count - 1) / 2.0 * lineHeight);
+                var tw = lineWidths[^1] * k;
+                var total = tw + (reserve * space * k);
+                var ex = x - (total / 2) + tw + (gap * k);
+                var es = emojiSize * k;
+                sb.Append(ReelEmoji.Dialogues(plan.Emoji, ex + (es / 2), lastY, es, T(0), hookEnd, 5, "\\fad(0,200)"));
+            }
         }
 
         // punchline words: big, green, pop
@@ -192,6 +216,9 @@ public static partial class ReelAss
     }
 
     public const double EndCardSeconds = 3;
+
+    /// <summary>Height of the hook's middle (Ulei: a bit lower than at first, 0.44).</summary>
+    public const double HookY = 0.49;
 
     private static int Pct(double f) => (int)Math.Round(f * 100);
 
