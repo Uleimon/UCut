@@ -259,7 +259,12 @@ public sealed class TabletServer(Func<UCutSettings> settings, TimeProvider? time
         });
     }
 
-    private List<LibraryClip> Clips() => ClipLibrary.Load(settings().OutputFolder);
+    private List<LibraryClip> Clips()
+    {
+        var s = settings();
+        var story = string.IsNullOrWhiteSpace(s.StoryReel.Folder) ? s.OutputFolder : s.StoryReel.Folder;
+        return ClipLibrary.Load(s.OutputFolder, [Path.Combine(story, "Fertig")]);
+    }
 
     private LibraryClip? Find(string id) => Clips().FirstOrDefault(c => ClipId(c.VideoPath) == id);
 

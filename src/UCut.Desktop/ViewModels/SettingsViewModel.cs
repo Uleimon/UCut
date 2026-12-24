@@ -172,6 +172,7 @@ internal sealed class SettingsViewModel : ObservableObject
     public string SettingsPath => _main.SettingsPath;
 
     public string WatchFolder { get => _s.WatchFolder; set { _s.WatchFolder = value; OnPropertyChanged(); } }
+    public bool UseClaudeCode { get => _s.Writer.UseClaudeCode; set { _s.Writer.UseClaudeCode = value; OnPropertyChanged(); } }
     public bool RecycleRemuxedMkv { get => _s.RecycleRemuxedMkv; set { _s.RecycleRemuxedMkv = value; OnPropertyChanged(); } }
     public string OutputFolder { get => _s.OutputFolder; set { _s.OutputFolder = value; OnPropertyChanged(); } }
     public string FfmpegPath { get => _s.FfmpegPath; set { _s.FfmpegPath = value; _s.FfprobePath = DeriveProbe(value); OnPropertyChanged(); } }

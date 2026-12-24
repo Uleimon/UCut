@@ -137,6 +137,8 @@
                     <StackPanel>
                         <TextBlock Style="{StaticResource H2}" Text="Claude: Lustigkeit, Titel und Hashtags"/>
                         <CheckBox Content="Claude benutzen" IsChecked="{Binding UseClaude}"/>
+                        <CheckBox Content="Ohne Schlüssel: Titel, Hook und Hashtags über Claude Code (dein Abo) schreiben" IsChecked="{Binding UseClaudeCode}" Margin="0,6,0,0"
+                                  ToolTip="Braucht Claude Code auf diesem PC (angemeldet mit deinem Claude-Konto). Kostet nichts extra, verbraucht aber pro Clip etwas von deinem Abo-Kontingent und dauert pro Clip etwa eine halbe bis eine Minute länger."/>
                         <CheckBox Content="Trend-Hashtags pro Spiel suchen (Claude sucht im Web, einmal alle 3 Tage pro Spiel)" IsChecked="{Binding TrendHashtags}" Margin="0,6,0,0"/>
                         <CheckBox Content="YouTube-Vorschaubild machen (lustigste Stelle mit Titel) und mit hochladen" IsChecked="{Binding YouTubeThumbnail}" Margin="0,6,0,0"/>
                         <CheckBox Content="Nach „Hochladen“ (von Hand) die Schritt-Anleitung zeigen" IsChecked="{Binding ShowUploadHint}" Margin="0,6,0,0"/>

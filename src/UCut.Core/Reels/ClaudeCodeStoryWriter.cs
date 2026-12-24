@@ -1,8 +1,5 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
-using UCut.Media;
 
 namespace UCut.Reels;
 
@@ -15,35 +12,7 @@ public sealed class ClaudeCodeStoryWriter(string executable)
     public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
 
     /// <summary>The claude command, or null when Claude Code is not installed.</summary>
-    public static string? Find()
-    {
-        var names = OperatingSystem.IsWindows() ? new[] { "claude.exe", "claude.cmd" } : ["claude"];
-        var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).ToList();
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        dirs.Add(Path.Combine(home, ".local", "bin"));
-        dirs.Add(Path.Combine(home, ".claude", "local"));
-        dirs.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm"));
-        foreach (var dir in dirs)
-        {
-            foreach (var name in names)
-            {
-                try
-                {
-                    var path = Path.Combine(dir.Trim('"'), name);
-                    if (File.Exists(path))
-                    {
-                        return path;
-                    }
-                }
-                catch (ArgumentException)
-                {
-                    // odd PATH entry
-                }
-            }
-        }
-
-        return null;
-    }
+    public static string? Find() => UCut.Analysis.ClaudeCode.Find();
 
     internal const string JsonShape = """
         Antworte NUR mit einem JSON-Objekt (kein Text davor oder danach, kein ```), genau in dieser Form:
@@ -54,32 +23,9 @@ public sealed class ClaudeCodeStoryWriter(string executable)
         color ist "white" oder "green", emoji eins von 😭 🫣 🤡 🔥 💀, sfx.kind eins von womp, riser_to, boom. Leere Listen sind erlaubt.
         """;
 
-    /// <summary>The JSON object in Claude Code's answer (it sometimes wraps it in ``` or adds a sentence).</summary>
-    public static string ExtractJson(string text)
-    {
-        var start = text.IndexOf('{', StringComparison.Ordinal);
-        var end = text.LastIndexOf('}');
-        if (start < 0 || end <= start)
-        {
-            throw new InvalidDataException("Claude Code hat keinen Plan geschickt.");
-        }
+    public static string ExtractJson(string text) => UCut.Analysis.ClaudeCode.ExtractJson(text);
 
-        return text[start..(end + 1)];
-    }
-
-    /// <summary>The "result" text of `claude -p --output-format json`; throws when Claude Code reports an error (e.g. limit reached).</summary>
-    public static string ResultText(string stdout)
-    {
-        using var doc = JsonDocument.Parse(stdout.Trim());
-        var root = doc.RootElement;
-        var result = root.TryGetProperty("result", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() ?? "" : "";
-        if (root.TryGetProperty("is_error", out var e) && e.ValueKind == JsonValueKind.True)
-        {
-            throw new InvalidOperationException("Claude Code: " + (result.Length > 0 ? result : "Fehler"));
-        }
-
-        return result;
-    }
+    public static string ResultText(string stdout) => UCut.Analysis.ClaudeCode.ResultText(stdout);
 
     public async Task<StoryAnswer> PlanAsync(string videoName, double duration, IReadOnlyList<ReelWord> words, IReadOnlyList<ContactSheet> sheets, CancellationToken ct = default)
     {
@@ -104,16 +50,8 @@ public sealed class ClaudeCodeStoryWriter(string executable)
             prompt.AppendLine();
             prompt.AppendLine(JsonShape);
 
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(Timeout);
-            var (code, stdout, stderr) = await RunAsync(work.FullName, prompt.ToString(), timeout.Token).ConfigureAwait(false);
-            if (code != 0 && stdout.Trim().Length == 0)
-            {
-                var tail = stderr.Trim();
-                throw new InvalidOperationException($"Claude Code ist mit Code {code} beendet: {(tail.Length > 300 ? tail[..300] : tail)}");
-            }
-
-            return StoryPlanJson.Parse(ExtractJson(ResultText(stdout)), duration);
+            var text = await UCut.Analysis.ClaudeCode.AskAsync(executable, work.FullName, prompt.ToString(), Timeout, ct).ConfigureAwait(false);
+            return StoryPlanJson.Parse(ExtractJson(text), duration);
         }
         finally
         {
@@ -128,50 +66,4 @@ public sealed class ClaudeCodeStoryWriter(string executable)
         }
     }
 
-    private async Task<(int Code, string StdOut, string StdErr)> RunAsync(string cwd, string prompt, CancellationToken ct)
-    {
-        var psi = new ProcessStartInfo(executable)
-        {
-            WorkingDirectory = cwd,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardInputEncoding = new UTF8Encoding(false),
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
-        };
-        foreach (var a in new[] { "-p", "--output-format", "json", "--max-turns", "20", "--allowedTools", "Read" })
-        {
-            psi.ArgumentList.Add(a);
-        }
-
-        using var process = new Process { StartInfo = psi };
-        try
-        {
-            process.Start();
-            Gentle.Lower(process);
-        }
-        catch (System.ComponentModel.Win32Exception ex)
-        {
-            throw new InvalidOperationException("Claude Code konnte nicht gestartet werden.", ex);
-        }
-
-        var stdout = process.StandardOutput.ReadToEndAsync(ct);
-        var stderr = process.StandardError.ReadToEndAsync(ct);
-        try
-        {
-            await process.StandardInput.WriteAsync(prompt.AsMemory(), ct).ConfigureAwait(false);
-            process.StandardInput.Close();
-            await process.WaitForExitAsync(ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            throw;
-        }
-
-        return (process.ExitCode, await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false));
-    }
 }

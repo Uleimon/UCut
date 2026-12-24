@@ -4,7 +4,13 @@ using System.Text.Json.Nodes;
 namespace UCut.Reels;
 
 /// <summary>One line of verarbeitet.json.</summary>
-public sealed record ProcessedEntry(string Status, string Date, string? Reel, string? Storyboard, string? Config, string? Reason);
+public sealed record ProcessedEntry(string Status, string Date, string? Reel, string? Storyboard, string? Config, string? Reason)
+{
+    /// <summary>How often UClip tried this video ("versuche"); a "fehler" is tried again up to <see cref="RawVideos.MaxAttempts"/> times.</summary>
+    public int Attempts { get; init; } = 1;
+
+    public bool Done => Status != "fehler" || Attempts >= RawVideos.MaxAttempts;
+}
 
 /// <summary>
 /// The raw video folder as Ulei's instructions describe it: oldest first, nothing touched in "Rohvideo",
@@ -13,6 +19,8 @@ public sealed record ProcessedEntry(string Status, string Date, string? Reel, st
 /// </summary>
 public static class RawVideos
 {
+    public const int MaxAttempts = 3;
+
     public static readonly TimeSpan StillWriting = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan LockValid = TimeSpan.FromHours(3);
     private static readonly string[] VideoTypes = [".mp4", ".mkv", ".mov"];
@@ -31,7 +39,7 @@ public static class RawVideos
         }
 
         return new DirectoryInfo(rawFolder).EnumerateFiles()
-            .Where(f => VideoTypes.Contains(f.Extension.ToLowerInvariant()) && !processed.ContainsKey(f.Name) && now - f.LastWriteTime >= StillWriting)
+            .Where(f => VideoTypes.Contains(f.Extension.ToLowerInvariant()) && !(processed.TryGetValue(f.Name, out var p) && p.Done) && now - f.LastWriteTime >= StillWriting)
             .OrderBy(f => f.LastWriteTime)
             .Select(f => f.FullName)
             .ToList();
@@ -130,7 +138,10 @@ public static class RawVideos
     private static string? Str(JsonObject o, string key) => o[key] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
     private static ProcessedEntry Entry(JsonObject o) =>
-        new(Str(o, "status") ?? "", Str(o, "datum") ?? "", Str(o, "reel"), Str(o, "storyboard"), Str(o, "config"), Str(o, "grund"));
+        new(Str(o, "status") ?? "", Str(o, "datum") ?? "", Str(o, "reel"), Str(o, "storyboard"), Str(o, "config"), Str(o, "grund"))
+        {
+            Attempts = o["versuche"] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 1,
+        };
 
     /// <summary>Reads verarbeitet.json, either as {"datei.mp4": {...}} or as a list [{"datei": "...", ...}].</summary>
     public static Dictionary<string, ProcessedEntry> Load(string toolFolder)
@@ -174,6 +185,11 @@ public static class RawVideos
         foreach (var (name, e) in entries.OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
         {
             var o = new JsonObject { ["status"] = e.Status, ["datum"] = e.Date };
+            if (e.Attempts > 1)
+            {
+                o["versuche"] = e.Attempts;
+            }
+
             if (e.Reel is not null)
             {
                 o["reel"] = e.Reel;
@@ -203,13 +219,16 @@ public static class RawVideos
         File.Move(tmp, path, true);
     }
 
-    public static ProcessedEntry ToEntry(RawResult r, DateTime now)
+    public static ProcessedEntry ToEntry(RawResult r, DateTime now, ProcessedEntry? before = null)
     {
         var first = r.Reels.Count > 0 ? r.Reels[0] : null;
         var config = first is null ? null : Path.Combine(Path.GetDirectoryName(first.Storyboard)!, Path.GetFileNameWithoutExtension(first.Video) + "_config.json");
         return new ProcessedEntry(r.Status, now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture),
             r.Reels.Count == 0 ? null : string.Join(" | ", r.Reels.Select(x => x.Video)),
             r.Reels.Count == 0 ? r.Note : string.Join(" | ", r.Reels.Select(x => x.Storyboard)),
-            config, r.Reason);
+            config, r.Reason)
+        {
+            Attempts = before is { Status: "fehler" } ? before.Attempts + 1 : 1,
+        };
     }
 }

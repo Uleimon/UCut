@@ -1012,7 +1012,7 @@ internal sealed class LibraryViewModel : ObservableObject
     public void Refresh(bool rebind = false)
     {
         var selected = Selected;
-        var clips = ClipLibrary.Load(_main.Engine.Settings.OutputFolder);
+        var clips = ClipLibrary.Load(_main.Engine.Settings.OutputFolder, _main.Engine.ExtraClipFolders);
         var old = _all.ToDictionary(c => c.Clip.VideoPath, StringComparer.OrdinalIgnoreCase);
         _all = clips.Select(c =>
         {

@@ -51,20 +51,25 @@ public static class ClipLibrary
         }
     }
 
-    public static List<LibraryClip> Load(string outputFolder)
+    public static List<LibraryClip> Load(string outputFolder) => Load(outputFolder, []);
+
+    /// <param name="extraFolders">More folders with clips in them, e.g. the story reels in G:\Clips\Fertig.</param>
+    public static List<LibraryClip> Load(string outputFolder, IReadOnlyList<string> extraFolders)
     {
         var result = new List<LibraryClip>();
-        if (!Directory.Exists(outputFolder))
+        var dirs = Directory.Exists(outputFolder)
+            ? Directory.EnumerateDirectories(outputFolder).Where(d => !Path.GetFileName(d).StartsWith('_')).ToList() // _Twitch-Originale and other internal folders
+            : [];
+        foreach (var extra in extraFolders.Where(Directory.Exists))
         {
-            return result;
+            if (!dirs.Any(d => string.Equals(Path.GetFullPath(d).TrimEnd('\\', '/'), Path.GetFullPath(extra).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)))
+            {
+                dirs.Add(extra);
+            }
         }
 
-        foreach (var dir in Directory.EnumerateDirectories(outputFolder))
+        foreach (var dir in dirs)
         {
-            if (Path.GetFileName(dir).StartsWith('_'))
-            {
-                continue; // _Twitch-Originale and other internal folders
-            }
 
             foreach (var json in Directory.EnumerateFiles(dir, "*.json"))
             {

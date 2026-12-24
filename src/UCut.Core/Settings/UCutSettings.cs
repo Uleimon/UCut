@@ -324,6 +324,9 @@ public sealed class WriterSettings
 
     public string Model { get; set; } = "claude-opus-5-5";
 
+    /// <summary>Without an API key: write titles, hook and hashtags through Claude Code (subscription). Uses some of the subscription per clip.</summary>
+    public bool UseClaudeCode { get; set; }
+
     /// <summary>Channel name used in descriptions.</summary>
     public string ChannelName { get; set; } = "Uleimon";
 

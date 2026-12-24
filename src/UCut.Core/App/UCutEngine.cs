@@ -49,14 +49,17 @@ public sealed class UCutEngine : IDisposable
         Gentle.FullPowerWhenIdle = settings.Whisper.FullPowerWhenIdle;
         Gentle.IdleAfter = TimeSpan.FromMinutes(Math.Max(1, settings.Whisper.IdleMinutes));
         Ffmpeg = new Ffmpeg(settings.FfmpegPath, settings.FfprobePath);
-        writer ??= settings.Writer.UseClaude && ClaudeClipWriter.IsAvailable ? new ClaudeClipWriter(settings.Writer.Model) : new TemplateClipWriter();
+        writer ??= !settings.Writer.UseClaude ? new TemplateClipWriter()
+            : ClaudeClipWriter.IsAvailable ? new ClaudeClipWriter(settings.Writer.Model)
+            : settings.Writer.UseClaudeCode && ClaudeCode.Find() is { } cc ? new ClaudeCodeClipWriter(cc)
+            : new TemplateClipWriter();
         UsesClaude = writer is not TemplateClipWriter;
         _transcriber = transcriber ?? (WhisperWorker.ExecutablePath is { } worker
             ? new IsolatedTranscriber(settings.Whisper, worker, log.Write)
             : new WhisperTranscriber(settings.Whisper, log.Write));
         Pipeline = new ClipPipeline(settings, Ffmpeg, _transcriber, writer, log.Write)
         {
-            Trends = UsesClaude && settings.Writer.TrendHashtags
+            Trends = writer is ClaudeClipWriter && settings.Writer.TrendHashtags
                 ? new ClaudeTrendHashtags(settings.Writer.Model, ClaudeTrendHashtags.DefaultPath(settings.OutputFolder))
                 : null,
         };
@@ -416,6 +419,9 @@ public sealed class UCutEngine : IDisposable
     /// <summary>Main story reel folder (Rohvideo, Fertig, Storyboards, _Werkzeug), e.g. G:\Clips.</summary>
     public string StoryFolder => string.IsNullOrWhiteSpace(Settings.StoryReel.Folder) ? Settings.OutputFolder : Settings.StoryReel.Folder;
 
+    /// <summary>Folders outside the output folder that the gallery shows too (the story reels).</summary>
+    public IReadOnlyList<string> ExtraClipFolders => [Path.Combine(StoryFolder, "Fertig")];
+
     public string StoryRawFolder => UCut.Reels.RawVideos.RawFolder(StoryFolder, Settings.StoryReel.RawFolder);
 
     /// <summary>Raw videos that wait for a story reel (oldest first).</summary>
@@ -488,7 +494,7 @@ public sealed class UCutEngine : IDisposable
                     result = new UCut.Reels.RawResult("fehler", [], ex.Message, null);
                 }
 
-                processed[name] = UCut.Reels.RawVideos.ToEntry(result, DateTime.Now);
+                processed[name] = UCut.Reels.RawVideos.ToEntry(result, DateTime.Now, processed.GetValueOrDefault(name));
                 UCut.Reels.RawVideos.Save(tools, processed);
                 if (result.Status == "fehler")
                 {

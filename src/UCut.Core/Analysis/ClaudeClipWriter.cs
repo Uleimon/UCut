@@ -10,7 +10,7 @@ namespace UCut.Analysis;
 /// </summary>
 public sealed class ClaudeClipWriter(string model) : IClipWriter
 {
-    private const string SystemPrompt =
+    internal const string SystemPrompt =
         """
         Du hilfst einem deutschen Twitch-Streamer, kurze vertikale Clips für TikTok, YouTube Shorts und Instagram Reels zu veröffentlichen.
         Du bekommst ein paar Standbilder aus dem Clip (in zeitlicher Reihenfolge), das Transkript, das Spiel und die Länge.
@@ -61,20 +61,7 @@ public sealed class ClaudeClipWriter(string model) : IClipWriter
     public async Task<ClipText> WriteAsync(ClipContext context, CancellationToken ct = default)
     {
         AnthropicClient client = new();
-        var prompt =
-            $"""
-            Spiel: {context.Game}
-            Länge: {context.DurationSeconds:0} Sekunden
-            Kanal: {context.ChannelName}
-            Vorgegebene Spiel-Hashtags: {string.Join(' ', context.GameHashtags)}
-            Allgemeine Hashtags: {string.Join(' ', context.CommonHashtags)}
-            Gerade beliebte Hashtags zum Spiel (1 bis 2 davon mitnehmen, wenn sie passen): {(context.TrendHashtags is { Count: > 0 } trends ? string.Join(' ', trends) : "(keine)")}
-            Lacher im Ton erkannt: {context.Laughs} (Hinweis für die Lustigkeit, Lachen im Clip ist meist ein gutes Zeichen)
-            Frühere Clips aus demselben Stream kurz davor: {(context.EarlierClips.Count == 0 ? "(keine)" : "\n" + string.Join("\n", context.EarlierClips.Select(e => "- " + e)))}
-
-            Transkript:
-            {(string.IsNullOrWhiteSpace(context.Transcript) ? "(es wird nichts gesagt)" : context.Transcript)}
-            """;
+        var prompt = UserPrompt(context);
 
         var response = await client.Beta.Messages.Create(new MessageCreateParams
         {
@@ -99,6 +86,21 @@ public sealed class ClaudeClipWriter(string model) : IClipWriter
         var json = string.Concat(response.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(t => t.Text));
         return Parse(json);
     }
+
+    internal static string UserPrompt(ClipContext context) =>
+        $"""
+                Spiel: {context.Game}
+                Länge: {context.DurationSeconds:0} Sekunden
+                Kanal: {context.ChannelName}
+                Vorgegebene Spiel-Hashtags: {string.Join(' ', context.GameHashtags)}
+                Allgemeine Hashtags: {string.Join(' ', context.CommonHashtags)}
+                Gerade beliebte Hashtags zum Spiel (1 bis 2 davon mitnehmen, wenn sie passen): {(context.TrendHashtags is { Count: > 0 } trends ? string.Join(' ', trends) : "(keine)")}
+                Lacher im Ton erkannt: {context.Laughs} (Hinweis für die Lustigkeit, Lachen im Clip ist meist ein gutes Zeichen)
+                Frühere Clips aus demselben Stream kurz davor: {(context.EarlierClips.Count == 0 ? "(keine)" : "\n" + string.Join("\n", context.EarlierClips.Select(e => "- " + e)))}
+
+                Transkript:
+                {(string.IsNullOrWhiteSpace(context.Transcript) ? "(es wird nichts gesagt)" : context.Transcript)}
+                """;
 
     /// <summary>Stills first, then the text (pictures before the question work best).</summary>
     private static List<BetaContentBlockParam> Content(string prompt, IReadOnlyList<string>? frames)

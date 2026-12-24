@@ -154,10 +154,21 @@ public class StoryReelTests
             Assert.Equal("fertig", done["fertig.mp4"].Status);
             Assert.Equal(["a.mp4", "b.mp4"], RawVideos.Pending(raw, done, now).Select(Path.GetFileName));
 
+            // a failed video is tried again, at most three times
+            done["b.mp4"] = RawVideos.ToEntry(new RawResult("fehler", [], "kaputt", null), now);
+            Assert.Contains(Path.Combine(raw, "b.mp4"), RawVideos.Pending(raw, done, now));
+            done["b.mp4"] = RawVideos.ToEntry(new RawResult("fehler", [], "kaputt", null), now, RawVideos.ToEntry(new RawResult("fehler", [], "kaputt", null), now, done["b.mp4"]));
+            Assert.Equal(3, done["b.mp4"].Attempts);
+            Assert.DoesNotContain(Path.Combine(raw, "b.mp4"), RawVideos.Pending(raw, done, now));
+            done.Remove("b.mp4");
+
             done["a.mp4"] = new ProcessedEntry("übersprungen", "2026-12-18", null, "x_HINWEIS.md", null, "kein Format");
             RawVideos.Save(tools, done);
             var again = RawVideos.Load(tools);
             Assert.Equal("kein Format", again["a.mp4"].Reason);
+            RawVideos.Save(tools, new Dictionary<string, ProcessedEntry> { ["x.mp4"] = new("fehler", "d", null, null, null, "y") { Attempts = 2 } });
+            Assert.Equal(2, RawVideos.Load(tools)["x.mp4"].Attempts);
+            RawVideos.Save(tools, again);
             Assert.Contains("\"übersprungen\"", File.ReadAllText(Path.Combine(tools, "verarbeitet.json")), StringComparison.Ordinal);
 
             Assert.True(RawVideos.TryLock(tools, now));
@@ -198,6 +209,16 @@ public class StoryReelTests
         Assert.Equal("nix", StoryPlanJson.Parse(json, 10).SkipReason);
         Assert.Throws<InvalidOperationException>(() => ClaudeCodeStoryWriter.ResultText("{\"is_error\":true,\"result\":\"Limit erreicht\"}"));
         Assert.Throws<InvalidDataException>(() => ClaudeCodeStoryWriter.ExtractJson("kein plan"));
+    }
+
+    [Fact]
+    public void Claude_Code_Texte_fuer_normale_Clips_werden_gelesen()
+    {
+        var text = "Klar:\n{\"funniness\":7,\"funniness_reason\":\"gut\",\"title\":\"Er sah mich nicht 💀\",\"screen_hook\":\"Er sah mich nicht\",\"mood\":\"lustig\",\"tiktok_caption\":\"t #a\",\"youtube_title\":\"y #shorts\",\"youtube_description\":\"d\",\"hashtags\":[\"#a\"]}";
+        var clip = UCut.Analysis.ClaudeClipWriter.Parse(UCut.Analysis.ClaudeCode.ExtractJson(text));
+        Assert.Equal(7, clip.Funniness);
+        Assert.Equal("lustig", clip.Mood);
+        Assert.Contains("Transkript", UCut.Analysis.ClaudeClipWriter.UserPrompt(new UCut.Analysis.ClipContext("hallo", "GTA", 20, [], [], "Uleimon")), StringComparison.Ordinal);
     }
 
     /// <summary>Only with UCUT_CC_TEST: runs the real claude command (here it is not signed in, so it must fail cleanly).</summary>

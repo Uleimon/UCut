@@ -268,7 +268,7 @@ public sealed class ClipPipeline(
             var hook = settings.Captions.HookEnabled && !keepOriginal ? CaptionBuilder.HookText(text.ScreenHook) : null;
             if (settings.Captions.HookEnabled && hook is null && !keepOriginal)
             {
-                log(text.Source == "Claude"
+                log(text.Source.StartsWith("Claude", StringComparison.Ordinal)
                     ? "  Hook-Text oben: keiner (nichts, was eine Überschrift braucht, oder ein laufendes Gespräch)"
                     : "  Hook-Text oben: keiner (ohne Claude-Schlüssel setzt UClip keine Hook ins Bild)");
             }
