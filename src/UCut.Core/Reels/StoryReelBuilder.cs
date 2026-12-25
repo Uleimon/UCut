@@ -28,6 +28,12 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
 
     public string Game { get; set; } = "";
 
+    /// <summary>Own sound effects (off since 2026-12-25, Ulei's wish).</summary>
+    public bool Sounds { get; set; }
+
+    /// <summary>Only silences longer than this are cut out.</summary>
+    public double CutSilenceOver { get; set; } = 1.5;
+
     public string FinishedFolder => Path.Combine(outputFolder, "Fertig");
 
     public string StoryboardFolder => Path.Combine(outputFolder, "Storyboards");
@@ -260,7 +266,7 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
 
         var zoom = plan.SlowZoom.Select(z => PauseCutter.RangeToReel(pieces, z.Start, z.End)).OfType<(double, double)>().Take(2).ToList();
         var sfx = plan.Sfx.Select(x => (x.Kind, Time: PauseCutter.ToReelNearest(pieces, x.Time))).Where(x => x.Time is not null).Select(x => (x.Kind, x.Time!.Value)).ToList();
-        return new ReelEdit(pieces, punch.Take(6).ToList(), zoom, sfx, plan.ReplaceGameplay);
+        return new ReelEdit(pieces, punch.Take(3).ToList(), zoom, sfx, plan.ReplaceGameplay);
     }
 
     /// <summary>A short, file-name safe title: words joined with "_", at most about 40 characters.</summary>
@@ -303,13 +309,13 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
         var open = new List<string>();
         var ranges = SnapToWords(plan.Ranges, words);
         var fps = info.FrameRate > 1 ? info.FrameRate : 60;
-        var pieces = ReelRenderer.OnFrames(PauseCutter.Cut(ranges, words, levels, LevelStep), fps);
+        var pieces = ReelRenderer.OnFrames(PauseCutter.Cut(ranges, words, levels, LevelStep, CutSilenceOver), fps);
         if (pieces.Count == 0)
         {
             throw new InvalidDataException("In den gewählten Stellen ist nichts zu hören. Kein Reel.");
         }
 
-        var edit = MapEdit(pieces, plan);
+        var edit = MapEdit(pieces, plan) with { Sounds = Sounds };
         var seconds = edit.Seconds;
         log(string.Create(Ci, $"  Reel {part}: „{plan.Title}“, {pieces.Count} Stücke, {seconds:0.0} s Story + {ReelAss.EndCardSeconds:0} s Endkarte"));
         if (seconds > 50)
@@ -369,9 +375,9 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
         }
 
         var pause = PauseCutter.LongestSilence(pieces, words, levels, LevelStep);
-        if (pause > PauseCutter.MaxPause + LevelStep)
+        if (pause > CutSilenceOver + 0.5 + LevelStep)
         {
-            open.Add(string.Create(Ci, $"Längste stille Stelle im Reel: {pause:0.00} s (Ziel ≤ 0,15 s)."));
+            open.Add(string.Create(Ci, $"Längste stille Stelle im Reel: {pause:0.00} s (geschnitten wird ab {CutSilenceOver:0.0} s Stille)."));
         }
 
         Directory.CreateDirectory(FinishedFolder);

@@ -66,7 +66,8 @@ public sealed class ClaudeStoryWriter(string model)
         Story:
         - Finde den stärksten Bogen: Aufbau -> Eskalation -> Pointe -> kurze Reaktion. Cold Open: sofort rein, kein Anlauf.
         - Nach dem Entfernen aller Pausen soll die Story 18-35 s lang sein (höchstens 50 s). Wähle "ranges" (Quellzeiten in Sekunden)
-          etwas großzügiger, Pausen über 0,15 s schneidet UClip selbst raus. Die Pointe liegt im letzten Drittel (letzte 30 %).
+          etwas großzügiger; nur lange Stille schneidet UClip selbst raus. WENIGE Schnitte: am liebsten EIN zusammenhängender Bereich,
+          höchstens 3 Bereiche, kein Hin- und Herspringen. Die Pointe liegt im letzten Drittel (letzte 30 %).
         - Lange Lacher kürzen (nur der Anfang der Reaktion bleibt). Schnitte immer an Wortgrenzen.
         - Höchstens 2 Reels, und ein zweites nur, wenn es eine zweite, unabhängige Story gibt. Keine Story = reels leer und skip_reason füllen.
 
@@ -75,10 +76,10 @@ public sealed class ClaudeStoryWriter(string model)
         😭 Fail, 🫣 Horror/Schreck, 🤡 Blamage/Ragebait, 🔥 Skill. 💀 nur, wenn wirklich nichts anderes passt.
 
         Effekte (alle Zeiten = Quellzeit in Sekunden):
-        - big: 3-6 Facecam-Vollbild-Punch-ins, je 0,5-3 s, nur auf echte Reaktionen (Gesicht im Facecam-Bogen ansehen). shake=true nur bei Schreck oder lautem Lachen.
+        - big: 2-3 Facecam-Vollbild-Punch-ins, je 0,5-3 s, nur auf echte Reaktionen (Gesicht im Facecam-Bogen ansehen). shake=true nur bei Schreck oder lautem Lachen.
         - slow_zoom: 0-2, auf die Frage/den Aufbau direkt vor der Pointe.
         - pointe: 1-2 Wörter, die groß und grün genau auf dem Wort erscheinen (time = Start des Worts).
-        - sfx: womp bei Fail, riser_to endet auf der Frage vor der Pointe, boom auf der Pointe. (Pop am Anfang, Whoosh vor Punch-ins und Endakzent macht UClip selbst.)
+        - sfx: immer leer lassen (keine Soundeffekte).
         - replace_gameplay: use=true, wenn das Gameplay im Aufbau langweilig/statisch ist; dann wird Gameplay vor "before" durch Bilder ab "broll_start" aus demselben Video ersetzt. Sonst use=false, before=0, broll_start=0.
 
         Untertitel: caption_skip für Stellen, wo alle durcheinanderreden oder das Transkript Unsinn erfindet.

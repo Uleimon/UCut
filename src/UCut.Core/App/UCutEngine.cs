@@ -480,7 +480,7 @@ public sealed class UCutEngine : IDisposable
                 var name = Path.GetFileName(video);
                 Log.Write($"Story-Reel: {name}");
                 var game = await ClipImport.ChooseGameAsync(video, null, Settings.Games, Games, DateTime.Now, GameAround).ConfigureAwait(false);
-                var builder = new UCut.Reels.StoryReelBuilder(Ffmpeg, _transcriber, Log.Write, StoryFolder) { Planner = planner, PlannerName = plannerName, Game = game.FolderName };
+                var builder = new UCut.Reels.StoryReelBuilder(Ffmpeg, _transcriber, Log.Write, StoryFolder) { Planner = planner, PlannerName = plannerName, Game = game.FolderName, Sounds = Settings.StoryReel.Sounds, CutSilenceOver = Settings.StoryReel.CutSilenceOver };
                 var step = new Progress<string>(s => progress?.Report(new BatchProgress(i, list.Count, $"{name}: {s}")));
                 UCut.Reels.RawResult result;
                 try

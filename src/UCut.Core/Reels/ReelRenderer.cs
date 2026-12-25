@@ -14,6 +14,9 @@ public sealed record ReelEdit(
     IReadOnlyList<(string Kind, double Time)> Sfx,
     ReplaceGameplay? Replace)
 {
+    /// <summary>Own sound effects on (pop, whoosh, planned ones, end accent). Off: no effect sounds at all.</summary>
+    public bool Sounds { get; init; } = true;
+
     public double Seconds => Pieces.Count == 0 ? 0 : Pieces[^1].ReelEnd;
 }
 
@@ -115,6 +118,11 @@ public static partial class ReelRenderer
     /// <summary>The automatic effects (pop at the start, whoosh before each punch-in, accent on the end card) plus the planned ones.</summary>
     public static List<(string Kind, double Start)> AllSfx(ReelEdit edit)
     {
+        if (!edit.Sounds)
+        {
+            return [];
+        }
+
         var list = new List<(string Kind, double Start)> { ("pop", 0) };
         list.AddRange(edit.Punch.Select(p => ("whoosh", Math.Max(0, p.Start - SfxLength("whoosh") + 0.05))));
         foreach (var (kind, time) in edit.Sfx)
@@ -192,7 +200,8 @@ public static partial class ReelRenderer
 
         g.Append("[voice]");
         g.Append(string.Concat(Enumerable.Range(0, sfx.Count).Select(i => $"[s{i}]")));
-        g.Append(Ci, $"amix=inputs={sfx.Count + 1}:normalize=0:duration=first,atrim=0:{F(len + ReelAss.EndCardSeconds)}[aout]");
+        g.Append(sfx.Count == 0 ? "anull," : $"amix=inputs={sfx.Count + 1}:normalize=0:duration=first,");
+        g.Append(Ci, $"atrim=0:{F(len + ReelAss.EndCardSeconds)}[aout]");
         return ["-v", "error", "-y", "-i", condensed, "-filter_complex", g.ToString(), "-map", "[vout]", "-map", "[aout]",
                 "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-threads", Gentle.EncoderThreads, "-pix_fmt", "yuv420p",
                 "-c:a", "pcm_s16le", output];

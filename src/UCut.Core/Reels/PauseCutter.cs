@@ -21,8 +21,13 @@ public static class PauseCutter
     internal const double MinPiece = 0.12;
 
     /// <param name="voiceLevel">Voice loudness (mic + voice chat) in dB per <paramref name="levelStep"/> seconds from 0 s on; may be empty.</param>
-    public static List<ReelPiece> Cut(IReadOnlyList<TimeSpanRange> ranges, IReadOnlyList<ReelWord> words, IReadOnlyList<double> voiceLevel, double levelStep)
+    public static List<ReelPiece> Cut(IReadOnlyList<TimeSpanRange> ranges, IReadOnlyList<ReelWord> words, IReadOnlyList<double> voiceLevel, double levelStep) =>
+        Cut(ranges, words, voiceLevel, levelStep, MaxPause);
+
+    /// <param name="maxPause">Silence up to this long stays in; longer silence is cut (a quarter second of it stays at each side when this is over half a second).</param>
+    public static List<ReelPiece> Cut(IReadOnlyList<TimeSpanRange> ranges, IReadOnlyList<ReelWord> words, IReadOnlyList<double> voiceLevel, double levelStep, double maxPause)
     {
+        var breath = maxPause > 0.5 ? 0.25 : 0;
         var threshold = SoundThreshold(voiceLevel);
         var pieces = new List<ReelPiece>();
         var reel = 0.0;
@@ -45,7 +50,7 @@ public static class PauseCutter
             var merged = new List<(double Start, double End)>();
             foreach (var s in spans)
             {
-                if (merged.Count > 0 && s.Start - merged[^1].End <= MaxPause)
+                if (merged.Count > 0 && s.Start - merged[^1].End <= maxPause)
                 {
                     merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, s.End));
                 }
@@ -55,8 +60,15 @@ public static class PauseCutter
                 }
             }
 
-            foreach (var (start, end) in merged.Where(m => m.End - m.Start >= MinPiece))
+            foreach (var (s0, e0) in merged.Where(m => m.End - m.Start >= MinPiece))
             {
+                var start = Math.Max(range.Start, s0 - breath);
+                var end = Math.Min(range.End, e0 + breath);
+                if (pieces.Count > 0 && start < pieces[^1].Out)
+                {
+                    start = pieces[^1].Out;
+                }
+
                 pieces.Add(new ReelPiece(start, end, reel));
                 reel += end - start;
             }

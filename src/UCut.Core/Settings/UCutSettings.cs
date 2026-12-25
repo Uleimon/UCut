@@ -443,4 +443,10 @@ public sealed class StoryReelSettings
 
     /// <summary>Look for new raw videos every 10 minutes while UClip is idle.</summary>
     public bool AutoCheck { get; set; }
+
+    /// <summary>Own sound effects (pop, whoosh, boom ...). Ulei 2026-12-25: off, they sounded the same in every video.</summary>
+    public bool Sounds { get; set; }
+
+    /// <summary>Only silences longer than this (seconds) are cut out. Ulei 2026-12-25: fewer cuts, only long silences.</summary>
+    public double CutSilenceOver { get; set; } = 1.5;
 }

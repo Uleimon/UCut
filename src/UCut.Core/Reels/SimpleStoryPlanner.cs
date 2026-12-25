@@ -79,6 +79,7 @@ public static class SimpleStoryPlanner
 
         var punch = Peaks(smooth, step, start + 1, end, 2.5, 5)
             .Where(p => p.Db >= quiet + 10)
+            .Take(3)
             .Select(p => new PunchIn(Math.Max(start, p.Time - 0.4), Math.Min(end, p.Time + 1.4), p.Db >= top[0].Db - 2))
             .OrderBy(p => p.Start)
             .ToList();

@@ -60,6 +60,22 @@ public class StoryReelTests
     }
 
     [Fact]
+    public void Wenige_Schnitte_nur_lange_Stille_fliegt_raus_und_keine_Sounds()
+    {
+        var words = new List<ReelWord> { new("a", 1.0, 1.4, Speaker.Ich), new("b", 2.6, 3.0, Speaker.Ich), new("c", 6.0, 6.4, Speaker.Ich) };
+        var pieces = PauseCutter.Cut([new TimeSpanRange(0, 8)], words, [], 0.02, 1.5);
+        Assert.Equal(2, pieces.Count); // 1.2 s pause stays, 3 s pause is cut
+        Assert.Equal(0.7, pieces[0].In, 3); // a quarter second of breath
+        Assert.Equal(3.3, pieces[0].Out, 3);
+
+        var edit = new ReelEdit(pieces, [(1, 2, false)], [], [("boom", 2)], null) { Sounds = false };
+        Assert.Empty(ReelRenderer.AllSfx(edit));
+        var args = string.Join(' ', ReelRenderer.EffectsArgs("in.mkv", edit, "reel.ass", 1080, 1920, 60, "out.mkv"));
+        Assert.DoesNotContain("aevalsrc", args, StringComparison.Ordinal);
+        Assert.DoesNotContain("anoisesrc", args, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Bereichsgrenzen_rutschen_an_Wortgrenzen()
     {
         var words = Say(1, Speaker.Ich, "a", "b", "c");
