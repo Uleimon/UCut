@@ -106,7 +106,8 @@ public class StoryReelTests
         var ass = ReelAss.Build(plan, caps, [(5.0, "WEG")], 8, 3);
         Assert.Contains("🎧", ass, StringComparison.Ordinal);
         Assert.Contains("Style: Cap,Impact", ass, StringComparison.Ordinal);
-        Assert.Contains("{\\c&H3DFF3D&}SICHER", ass, StringComparison.Ordinal); // exactly the keyword is green
+        Assert.Contains("Style: Hook,Arial,78,", ass, StringComparison.Ordinal); // like the reference shorts
+        Assert.Contains("Er dachte sicher", ass, StringComparison.Ordinal); // normal case, all white
         Assert.Contains(",Emoji,,", ass, StringComparison.Ordinal); // 😭 drawn in colour
         Assert.Contains("ULEIMON", ass, StringComparison.Ordinal);
         Assert.Contains("Twitch: Uleimon\\NYouTube: Uleimon", ass, StringComparison.Ordinal);

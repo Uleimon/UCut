@@ -10,7 +10,7 @@ public sealed record ReelCaption(double Start, double End, string Text, Speaker 
 
 /// <summary>
 /// Text for a story reel as one ASS file: captions (Impact, white with black outline, 2-4 words, voice chat marked with 🎧),
-/// the hook (one green keyword, one emoji), the big green punchline words and the end card.
+/// the hook (normal case, white bold sans, one emoji; like Ulei's reference shorts), the big green punchline words and the end card.
 /// </summary>
 public static partial class ReelAss
 {
@@ -86,15 +86,20 @@ public static partial class ReelAss
     /// <summary>Splits the hook into one or two lines (the colour stays with each word) that fit the picture.</summary>
     internal static List<List<(string Word, bool Green)>> HookLines(IReadOnlyList<HookPart> hook, string emoji, double fontSize, int width)
     {
-        var words = hook.SelectMany(p => p.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => (Word: w.ToUpperInvariant(), p.Green))).ToList();
+        var words = hook.SelectMany(p => p.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(w => (Word: w, p.Green))).ToList();
+        if (words.Count > 0 && words[0].Word.Length > 0)
+        {
+            words[0] = (char.ToUpperInvariant(words[0].Word[0]) + words[0].Word[1..], words[0].Green); // "Er dachte sicher"
+        }
+
         if (words.Count == 0)
         {
             return [];
         }
 
-        double W(string s) => TextFit.Width(s, "Impact", fontSize) + (fontSize * 0.25);
+        double W(string s) => HookWidth(s, fontSize) + (fontSize * 0.25);
         var extra = emoji.Length > 0 ? fontSize * 1.1 : 0;
-        var maxWidth = width * 0.88;
+        var maxWidth = width * 0.8;
         var all = string.Join(' ', words.Select(w => w.Word));
         if (W(all) + extra <= maxWidth || words.Count == 1)
         {
@@ -131,10 +136,11 @@ public static partial class ReelAss
         sb.AppendLine("[V4+ Styles]");
         sb.AppendLine("Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding");
         var capSize = (int)Math.Round(width * 0.083);
-        var hookSize = (int)Math.Round(width * 0.085);
+        var hookSize = (int)Math.Round(width * HookSize);
         var pointeSize = (int)Math.Round(width * 0.17);
         sb.AppendLine(ci, $"Style: Cap,Impact,{capSize},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,{Math.Round(capSize * 0.11)},2,5,40,40,0,1");
-        sb.AppendLine(ci, $"Style: Hook,Impact,{hookSize},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,{Math.Round(hookSize * 0.12)},3,5,40,40,0,1");
+        // hook like Ulei's reference shorts: normal case, bold sans, white with a thin dark edge and soft shadow
+        sb.AppendLine(ci, $"Style: Hook,{HookFont},{hookSize},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,{Math.Max(2, Math.Round(hookSize * 0.07))},2,5,40,40,0,1");
         sb.AppendLine(ci, $"Style: Pointe,Impact,{pointeSize},{Ass(Green)},{Ass(Green)},&H00000000,&H80000000,0,0,0,0,100,100,2,0,1,{Math.Round(pointeSize * 0.09)},4,5,40,40,0,1");
         sb.AppendLine("Style: Emoji,Arial,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1");
         sb.AppendLine(ci, $"Style: Card,Impact,{(int)(width * 0.16)},{Ass("#E3262E")},{Ass("#E3262E")},&H00000000,&H80000000,0,0,0,0,100,100,4,0,1,6,0,5,40,40,0,1");
@@ -166,24 +172,23 @@ public static partial class ReelAss
         if (lines.Count > 0)
         {
             var drawn = ReelEmoji.CanDraw(plan.Emoji);
-            var green = $"\\c{CaptionBuilder.ToAssColor(Green)}";
             var emojiSize = hookSize * 1.05;
-            var gap = hookSize * 0.35;
-            var space = Math.Max(1, TextFit.Width(" ", "Impact", hookSize));
+            var gap = hookSize * 0.12; // emoji right after the last word, as in the references
+            var space = Math.Max(1, HookWidth(" ", hookSize));
             var reserve = (int)Math.Ceiling((gap + emojiSize) / space);
             var parts = lines.Select((line, li) =>
             {
-                var t = string.Join(' ', line.Select(w => w.Green ? $"{{{green}}}{Esc(w.Word)}{{\\c&H00FFFFFF&}}" : Esc(w.Word)));
+                var t = string.Join(' ', line.Select(w => Esc(w.Word))); // all white, as in the references
                 if (li != lines.Count - 1 || plan.Emoji.Length == 0)
                 {
                     return t;
                 }
 
-                return drawn ? t + string.Concat(Enumerable.Repeat("\\h", reserve)) : $"{t} {{\\fn{EmojiFont}}}{Esc(plan.Emoji)}{{\\fnImpact}}";
+                return drawn ? t + string.Concat(Enumerable.Repeat("\\h", reserve)) : $"{t} {{\\fn{EmojiFont}}}{Esc(plan.Emoji)}{{\\fn{HookFont}}}";
             });
-            var lineWidths = lines.Select(l => TextFit.Width(string.Join(' ', l.Select(w => w.Word)), "Impact", hookSize)).ToList();
+            var lineWidths = lines.Select(l => HookWidth(string.Join(' ', l.Select(w => w.Word)), hookSize)).ToList();
             var widest = lineWidths.Select((w, i) => i == lines.Count - 1 && plan.Emoji.Length > 0 ? w + (reserve * space) : w).Max();
-            var k = TextFit.Scale(widest + 30, width * 0.92);
+            var k = TextFit.Scale(widest + 30, width * 0.9);
             var fit = k < 1 ? string.Create(ci, $"\\fscx{Pct(k)}\\fscy{Pct(k)}") : "";
             var hookY = (int)(height * HookY);
             var hookEnd = T(Math.Min(hookSeconds, reelSeconds));
@@ -219,6 +224,14 @@ public static partial class ReelAss
 
     /// <summary>Height of the hook's middle (Ulei: a bit lower than at first, 0.44).</summary>
     public const double HookY = 0.49;
+
+    /// <summary>Hook font and size (share of the width), taken from Ulei's reference shorts (2026-12-25).</summary>
+    public const string HookFont = "Arial";
+
+    public const double HookSize = 0.072;
+
+    // libass sizes a font by its line height (Arial: 1.15 em), so the letters are narrower than TextFit's em-based estimate
+    private static double HookWidth(string text, double fontSize) => TextFit.Width(text, HookFont, fontSize) / 1.15;
 
     private static int Pct(double f) => (int)Math.Round(f * 100);
 
