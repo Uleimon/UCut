@@ -54,7 +54,7 @@ public class ReframeAndImportTests
         Assert.StartsWith("[0:v]crop=", graph, StringComparison.Ordinal);
         Assert.DoesNotContain("drawbox", graph, StringComparison.Ordinal);
         Assert.Contains("[1:v]scale=356:-1[logo]", graph, StringComparison.Ordinal);
-        Assert.EndsWith("ass=captions.ass[v3]", graph, StringComparison.Ordinal);
+        Assert.Contains("ass=captions.ass[v3]", graph, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -159,7 +159,7 @@ async Task<int> PreviewAsync(string video, string outPng)
         var logo = string.IsNullOrWhiteSpace(s.Logo.Path) ? Path.Combine(AppContext.BaseDirectory, "assets", "uleimon-logo.png") : s.Logo.Path;
         var at = Math.Min(1, info.DurationSeconds / 2);
         var job = new RenderJob(Path.GetFullPath(video), Path.GetFullPath(outPng), new CutPlan(at, at + 1, null), info.Width, info.Height,
-                                "captions.ass", File.Exists(logo) ? Path.GetFullPath(logo) : null, s.Logo, null);
+                                "captions.ass", File.Exists(logo) ? Path.GetFullPath(logo) : null, s.Logo, null) { AudioTracks = 0 }; // picture only
         var cmd = RenderCommand.Build(job);
         // Only one frame as PNG instead of a video.
         var outIndex = cmd.IndexOf("-c:v");

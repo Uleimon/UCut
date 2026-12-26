@@ -76,15 +76,18 @@ public class EditingTests
         Assert.Contains("drawbox=x=330:y=478:w=232:h=52:color=0x2B2122:t=fill", graph, StringComparison.Ordinal);
         Assert.Contains("[1:v]scale=300:-1[logo]", graph, StringComparison.Ordinal);
         Assert.Contains("overlay=x=446-w/2:y=505-h/2", graph, StringComparison.Ordinal);
-        Assert.EndsWith("ass=captions.ass[v3]", graph, StringComparison.Ordinal);
+        Assert.Contains("ass=captions.ass[v3]", graph, StringComparison.Ordinal);
         Assert.Equal("[v3]", args[args.IndexOf("-map") + 1]);
     }
 
     [Fact]
-    public void Ohne_Logo_und_Untertitel_kein_Filter()
+    public void Ohne_Logo_und_Untertitel_nur_Lautstaerke_Ausgleich()
     {
         var job = new RenderJob("in.mp4", "out.mp4", new CutPlan(0, 5, null), 1080, 1920, null, null, new LogoSettings(), null);
-        Assert.DoesNotContain("-filter_complex", RenderCommand.Build(job));
+        var args = RenderCommand.Build(job);
+        var graph = args[args.IndexOf("-filter_complex") + 1];
+        Assert.Equal("[0:a:0]anull[mixraw];[mixraw]" + AudioPlan.Loudness + "[aout]", graph); // quiet OBS sound brought to -14 LUFS
+        Assert.Equal("0:v", args[args.IndexOf("-map") + 1]);
     }
 
     [Fact]

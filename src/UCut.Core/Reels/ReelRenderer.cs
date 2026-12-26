@@ -215,7 +215,7 @@ public static partial class ReelRenderer
     public static List<string> NormalizeArgs(string file, JsonElement m, string output)
     {
         string V(string name) => m.GetProperty(name).GetString() ?? "0";
-        var af = $"loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={V("input_i")}:measured_TP={V("input_tp")}:measured_LRA={V("input_lra")}:measured_thresh={V("input_thresh")}:offset={V("target_offset")}:linear=true,aresample=48000";
+        var af = $"loudnorm=I=-14:TP=-1.5:LRA=11:measured_I={V("input_i")}:measured_TP={V("input_tp")}:measured_LRA={V("input_lra")}:measured_thresh={V("input_thresh")}:offset={V("target_offset")}:linear=true,aresample=48000,alimiter=limit=0.84:level=false"; // true peak stays under -1 dB
         return ["-v", "error", "-y", "-i", file, "-map", "0:v", "-map", "0:a", "-c:v", "copy", "-af", af, "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", output];
     }
 

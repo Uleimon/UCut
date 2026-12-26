@@ -36,6 +36,11 @@ public sealed record AudioPlan(string? Music, double MusicBelowDb, bool Ducking,
 {
     /// <summary>Loudness of voice + game in the mix with music (LUFS). The music sits MusicBelowDb under it.</summary>
     public const double VoiceLufs = -16;
+
+    /// <summary>Loudness of the mix without music (TikTok/Shorts level, like the story reels).</summary>
+    public const double MixLufs = -14;
+
+    internal static string Loudness => $"loudnorm=I={MixLufs.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)}:TP=-1.5:LRA=11,aresample=48000,alimiter=limit=0.84:level=false";
 }
 
 public static class RenderCommand
@@ -178,12 +183,15 @@ public static class RenderCommand
 
         if (music is null)
         {
-            if (n <= 1 && !separate)
+            if (n == 0)
             {
-                return new AudioOut(maps, meta); // one track: take it as it is
+                return new AudioOut(maps, meta);
             }
 
-            filters.Add(UCut.Media.Ffmpeg.MixFilter(n, "[aout]"));
+            // OBS records quietly (Ulei's clips came out at -22 to -30 LUFS and sounded silent on the tablet),
+            // so the mix is brought to TikTok loudness. The separate tracks for Premiere stay untouched.
+            filters.Add(n > 1 ? UCut.Media.Ffmpeg.MixFilter(n, "[mixraw]") : "[0:a:0]anull[mixraw]");
+            filters.Add($"[mixraw]{AudioPlan.Loudness}[aout]");
         }
         else
         {
