@@ -118,7 +118,7 @@ public class CutRoomPreviewTests
         Assert.Contains(args, a => a.StartsWith("scale=-2:", StringComparison.Ordinal) && a.Contains("fps=30", StringComparison.Ordinal));
         Assert.Equal(2, args.Count(a => a == "-map")); // picture + the one mixed track
         var clip = new VideoInfo(1080, 1920, 60, true) { AudioTracks = [PlayerPreview.MixTrackName, "Mic"] };
-        Assert.Contains("0:a:0", PlayerPreview.EditArgs(clip, "in.mp4", "o.mp4"));
+        Assert.Contains(PlayerPreview.EditArgs(clip, "in.mp4", "o.mp4"), a => a.StartsWith("[0:a:0]loudnorm", StringComparison.Ordinal)); // the mix, made loud
     }
 }
 

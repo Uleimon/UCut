@@ -282,11 +282,13 @@ public class EditingTests
             var ff = new UCut.Media.Ffmpeg("ffmpeg", "ffprobe");
             var cache = Path.Combine(dir.FullName, "cache");
             var single = await Make("single.mp4", "Spiel");
-            Assert.Equal(single, await UCut.Media.PlayerPreview.GetAsync(ff, single, cache));
+            var p0 = await UCut.Media.PlayerPreview.GetAsync(ff, single, cache); // also a copy: made loud
+            Assert.NotEqual(single, p0);
+            Assert.Single((await ff.ProbeAsync(p0)).AudioTracks);
 
             var withMix = await Make("mix.mp4", "Mix (alles)", "Spiel", "Mikro");
             var p1 = await UCut.Media.PlayerPreview.GetAsync(ff, withMix, cache);
-            Assert.Equal(["Mix (alles)"], (await ff.ProbeAsync(p1)).AudioTracks);
+            Assert.Single((await ff.ProbeAsync(p1)).AudioTracks);
             Assert.Equal(p1, await UCut.Media.PlayerPreview.GetAsync(ff, withMix, cache));
 
             var old = await Make("alt.mp4", "Spiel", "Mikro");

@@ -4,7 +4,7 @@ Unicode true
 !include "MUI2.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.21.4"
+  !define VERSION "0.21.5"
 !endif
 !ifndef SOURCE
   !define SOURCE "..\publish\UClip"

@@ -374,7 +374,7 @@ function renderClip(c) {
     <button class="back" onclick="history.length > 1 ? history.back() : (location.hash = '')">← Alle Clips</button>
     <div class="detail">
       <div>
-        <video src="/api/clips/${c.id}/video" controls playsinline preload="metadata" poster="/api/clips/${c.id}/thumb"></video>
+        <video src="/api/clips/${c.id}/video?play=1" controls playsinline preload="metadata" poster="/api/clips/${c.id}/thumb"></video>
         <div class="section" style="margin-top:14px">
           <div class="title" style="white-space:normal">${esc(c.title)}</div>
           <div class="sub">${esc(c.game)} · ${date(c.date)} · ${dur(c.duration)}${c.funny != null ? " · 😂 " + c.funny + "/10" : ""}</div>

@@ -193,11 +193,20 @@ public sealed class TabletServer(Func<UCutSettings> settings, TimeProvider? time
         });
 
         app.MapGet("/api/clips", () => Clips().Select(ToDto));
-        app.MapGet("/api/clips/{id}/video", async (string id, CancellationToken ct) =>
+        app.MapGet("/api/clips/{id}/video", async (string id, string? play, CancellationToken ct) =>
         {
             if (Find(id) is not { } c)
             {
                 return Results.NotFound();
+            }
+
+            // For the player on the tablet: one loud sound track (the browser did not play the quiet multi-track mix well).
+            // Downloads and sharing still get the clip itself.
+            if (play == "1")
+            {
+                var s = settings();
+                var copy = await UCut.Media.PlayerPreview.GetAsync(new UCut.Media.Ffmpeg(s.FfmpegPath, s.FfprobePath), c.VideoPath, ct: ct).ConfigureAwait(false);
+                return Results.File(copy, "video/mp4", enableRangeProcessing: true);
             }
 
             // Title and hashtags inside the file before it goes to the tablet (older clips may not have them yet).

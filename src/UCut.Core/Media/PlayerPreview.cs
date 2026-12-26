@@ -16,11 +16,14 @@ public static class PlayerPreview
     public static string DefaultCacheFolder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UCut", "cache", "preview");
 
-    /// <summary>The file to play: the clip itself when it has one audio track or less, otherwise a one-track copy.</summary>
+    /// <summary>
+    /// The file to play: a copy with exactly one sound track, brought to -14 LUFS (older clips came out at -22 to -30 LUFS
+    /// and sounded silent in UClip and on the tablet). The picture is copied, not encoded. Clips without sound play as they are.
+    /// </summary>
     public static async Task<string> GetAsync(Ffmpeg ffmpeg, string video, string? cacheFolder = null, int keep = 40, CancellationToken ct = default)
     {
         var info = await ffmpeg.ProbeAsync(video, ct).ConfigureAwait(false);
-        if (info.AudioTracks.Count <= 1)
+        if (info.AudioTracks.Count == 0)
         {
             return video;
         }
@@ -28,7 +31,7 @@ public static class PlayerPreview
         var folder = cacheFolder ?? DefaultCacheFolder;
         Directory.CreateDirectory(folder);
         var file = new FileInfo(video);
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{file.FullName.ToUpperInvariant()}|{file.LastWriteTimeUtc.Ticks}|{file.Length}")))[..24];
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"loud1|{file.FullName.ToUpperInvariant()}|{file.LastWriteTimeUtc.Ticks}|{file.Length}")))[..24];
         var preview = Path.Combine(folder, key + ".mp4");
         if (File.Exists(preview))
         {
@@ -37,22 +40,24 @@ public static class PlayerPreview
         }
 
         var tmp = preview + ".tmp.mp4";
-        List<string> args = ["-v", "error", "-y", "-i", video, "-map", "0:v:0"];
-        if (info.AudioTracks[0] == MixTrackName)
-        {
-            args.AddRange(["-map", "0:a:0", "-c", "copy"]);
-        }
-        else
-        {
-            args.AddRange(["-filter_complex", Ffmpeg.MixFilter(info.AudioTracks.Count, "[a]"), "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k"]);
-        }
-
-        args.Add(tmp);
-        await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath, args, ct: ct).ConfigureAwait(false);
+        await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath, PlayArgs(info, video, tmp), ct: ct).ConfigureAwait(false);
         File.Move(tmp, preview, overwrite: true);
         Trim(folder, keep);
         return preview;
     }
+
+    /// <summary>Loudness for the playing copies (the clip files themselves are not touched).</summary>
+    internal const string Loud = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000";
+
+    /// <summary>The one sound track for playing: track 1 when that is the mix, otherwise all tracks mixed; then made loud.</summary>
+    internal static string AudioFilter(VideoInfo info) =>
+        info.AudioTracks.Count == 1 || info.AudioTracks[0] == MixTrackName
+            ? $"[0:a:0]{Loud}[a]"
+            : Ffmpeg.MixFilter(info.AudioTracks.Count, "[m]") + $";[m]{Loud}[a]";
+
+    internal static List<string> PlayArgs(VideoInfo info, string video, string output) =>
+        ["-v", "error", "-y", "-i", video, "-filter_complex", AudioFilter(info), "-map", "0:v:0", "-map", "[a]",
+         "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ac", "2", "-movflags", "+faststart", output];
 
     /// <summary>
     /// Light copy for the cut room player: about 960 pixels high, 30 frames per second, a key frame every half second
@@ -66,7 +71,7 @@ public static class PlayerPreview
         var folder = Path.Combine(cacheFolder ?? DefaultCacheFolder, "schnitt");
         Directory.CreateDirectory(folder);
         var file = new FileInfo(video);
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"edit2|{file.FullName.ToUpperInvariant()}|{file.LastWriteTimeUtc.Ticks}|{file.Length}")))[..24];
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"edit3|{file.FullName.ToUpperInvariant()}|{file.LastWriteTimeUtc.Ticks}|{file.Length}")))[..24];
         var preview = Path.Combine(folder, key + ".mp4");
         if (File.Exists(preview))
         {
@@ -90,13 +95,9 @@ public static class PlayerPreview
         {
             args.AddRange(["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-map", "0:v:0", "-map", "1:a:0", "-shortest"]);
         }
-        else if (info.AudioTracks.Count == 1 || info.AudioTracks[0] == MixTrackName)
-        {
-            args.AddRange(["-map", "0:v:0", "-map", "0:a:0"]);
-        }
         else
         {
-            args.AddRange(["-filter_complex", Ffmpeg.MixFilter(info.AudioTracks.Count, "[a]"), "-map", "0:v:0", "-map", "[a]"]);
+            args.AddRange(["-filter_complex", AudioFilter(info), "-map", "0:v:0", "-map", "[a]"]);
         }
 
         args.AddRange(["-vf", $"{scale},fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-g", "15", "-keyint_min", "15",
