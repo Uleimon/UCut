@@ -158,4 +158,43 @@ public static class TextFit
 
         return string.Join(' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
+
+    /// <summary>Drops halves of emoji (lone surrogates). Whisper tokens and cut-off texts can hold them, and writing such a
+    /// string as UTF-8 throws (Ulei's "Unable to translate Unicode character \uD83C").</summary>
+    public static string Clean(string text)
+    {
+        var sb = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            var c = text[i];
+            if (char.IsHighSurrogate(c))
+            {
+                if (i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                {
+                    sb.Append(c).Append(text[++i]);
+                }
+
+                continue;
+            }
+
+            if (!char.IsLowSurrogate(c))
+            {
+                sb.Append(c);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>At most <paramref name="max"/> characters without cutting an emoji in half.</summary>
+    public static string Cut(string text, int max)
+    {
+        if (text.Length <= max)
+        {
+            return text;
+        }
+
+        var n = char.IsHighSurrogate(text[max - 1]) ? max - 1 : max;
+        return text[..n];
+    }
 }

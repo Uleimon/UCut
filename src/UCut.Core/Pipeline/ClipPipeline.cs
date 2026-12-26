@@ -276,7 +276,7 @@ public sealed class ClipPipeline(
             {
                 assName = "captions.ass";
                 var ass = new CaptionBuilder(settings.Captions) { HookMood = text.Mood }.BuildAss(withCaptions ? clipTranscript : new Transcript([]), outWidth, outHeight, layoutPlan is null ? layout.CaptionY : null, hook, punch);
-                await File.WriteAllTextAsync(Path.Combine(work.FullName, assName), ass, ct).ConfigureAwait(false);
+                await File.WriteAllTextAsync(Path.Combine(work.FullName, assName), UCut.Captions.TextFit.Clean(ass), ct).ConfigureAwait(false);
                 if (hook is not null)
                 {
                     log($"  Hook-Text oben: {hook.Replace("\\N", " ", StringComparison.Ordinal)} (Stimmung: {text.Mood ?? "?"}, Design: {CaptionStyles.HookFor(settings.Captions.HookStyle, text.Mood).Name})");
@@ -441,7 +441,7 @@ public sealed class ClipPipeline(
         try
         {
             var at = YouTubeThumbnail.PickMoment(laughs, loudness, duration);
-            await File.WriteAllTextAsync(Path.Combine(work, "thumb.ass"), YouTubeThumbnail.BuildAss(title, width, height, settings.Captions.Font), ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(work, "thumb.ass"), UCut.Captions.TextFit.Clean(YouTubeThumbnail.BuildAss(title, width, height, settings.Captions.Font)), ct).ConfigureAwait(false);
             await ProcessRunner.RunCheckedAsync(ffmpeg.FfmpegPath, YouTubeThumbnail.Command(output, at, "thumb.ass", Path.ChangeExtension(output, ".youtube.jpg")), work, ct).ConfigureAwait(false);
             log($"  YouTube-Vorschaubild bei {at:0.0} s");
         }

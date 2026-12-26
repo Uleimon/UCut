@@ -123,7 +123,7 @@ public static class RawVideos
             text = "";
         }
 
-        return $"Die Sperre {path} ist {(int)age.TotalMinutes} Minuten alt{(text.Length > 0 ? $" ({(text.Length > 120 ? text[..120] : text)})" : "")}.";
+        return $"Die Sperre {path} ist {(int)age.TotalMinutes} Minuten alt{(text.Length > 0 ? $" ({(UCut.Captions.TextFit.Cut(text, 120))})" : "")}.";
     }
 
     public static void Unlock(string toolFolder)

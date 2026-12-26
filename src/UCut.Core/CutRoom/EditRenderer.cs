@@ -291,7 +291,7 @@ public static class EditRenderer
         var ass = options.Format == ExportFormat.Mp4H264 ? EffectFilters.TextAss(project.Effects, w, h, options.TextFont) : null;
         if (ass is not null)
         {
-            await File.WriteAllTextAsync(Path.Combine(work.FullName, EffectsAssName), ass, ct).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(work.FullName, EffectsAssName), UCut.Captions.TextFit.Clean(ass), ct).ConfigureAwait(false);
         }
 
         try

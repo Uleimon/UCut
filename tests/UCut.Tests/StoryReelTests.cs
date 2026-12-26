@@ -393,3 +393,17 @@ public class StoryReelTests
         }
     }
 }
+
+public class LoneSurrogateTests
+{
+    [Fact]
+    public void Halbe_Emojis_werden_entfernt_und_nicht_zerschnitten()
+    {
+        var half = "Hallo " + "😭"[0] + " du 😭";
+        Assert.Equal("Hallo  du 😭", UCut.Captions.TextFit.Clean(half));
+        Assert.Equal("ab", UCut.Captions.TextFit.Cut("ab😭", 3)); // not half of the emoji
+        var path = Path.GetTempFileName();
+        File.WriteAllText(path, UCut.Captions.TextFit.Clean(half)); // threw before
+        File.Delete(path);
+    }
+}

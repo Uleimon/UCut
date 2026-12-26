@@ -142,11 +142,15 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
     /// <summary>Name of <see cref="Planner"/> for the log and the storyboard.</summary>
     public string PlannerName { get; set; } = "Claude";
 
+    /// <summary>Writes text as UTF-8 without halves of emoji (those made File.WriteAllText throw).</summary>
+    private static Task WriteTextAsync(string path, string text, CancellationToken ct) =>
+        File.WriteAllTextAsync(path, UCut.Captions.TextFit.Clean(text), ct);
+
     private async Task<string> WriteNoteAsync(string name, string reason, CancellationToken ct)
     {
         Directory.CreateDirectory(StoryboardFolder);
         var path = Path.Combine(StoryboardFolder, $"{name}_HINWEIS.md");
-        await File.WriteAllTextAsync(path, $"# {name}: kein Reel\n\n{reason}\n\nDas Rohvideo wurde nicht verändert.\n", ct).ConfigureAwait(false);
+        await WriteTextAsync(path, $"# {name}: kein Reel\n\n{reason}\n\nDas Rohvideo wurde nicht verändert.\n", ct).ConfigureAwait(false);
         return path;
     }
 
@@ -335,7 +339,7 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
         }
 
         var ass = ReelAss.Build(plan, ReelAss.Captions(reelWords, seconds), pointe, seconds, HookSeconds, info.Width, info.Height);
-        await File.WriteAllTextAsync(Path.Combine(work, "reel.ass"), ass, ct).ConfigureAwait(false);
+        await WriteTextAsync(Path.Combine(work, "reel.ass"), ass, ct).ConfigureAwait(false);
 
         var condensed = Path.Combine(work, "story.mkv");
         await CondenseAsync(video, info, pieces, plan.ReplaceGameplay, work, condensed, ct).ConfigureAwait(false);
@@ -390,12 +394,12 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
 
         // storyboard: plan as config, stills from the finished reel, the table
         var config = Path.Combine(StoryboardFolder, $"{stem}_config.json");
-        await File.WriteAllTextAsync(config, JsonSerializer.Serialize(plan, ClipMetadata.JsonOptions), ct).ConfigureAwait(false);
+        await WriteTextAsync(config, JsonSerializer.Serialize(plan, ClipMetadata.JsonOptions), ct).ConfigureAwait(false);
         var sections = Sections(pieces, ranges, plan, edit, words);
         var jpg = Path.Combine(StoryboardFolder, $"{stem}_Storyboard.jpg");
         await StillsAsync(final, sections.Select(s => (s.ReelStart + s.ReelEnd) / 2).Append(seconds + 1.5).ToList(), jpg, work, ct).ConfigureAwait(false);
         var md = Path.Combine(StoryboardFolder, $"{stem}_Storyboard.md");
-        await File.WriteAllTextAsync(md, Storyboard(Path.GetFileName(video), final, plan, sections, check, pause, open), ct).ConfigureAwait(false);
+        await WriteTextAsync(md, Storyboard(Path.GetFileName(video), final, plan, sections, check, pause, open), ct).ConfigureAwait(false);
         log($"  Fertig: {Path.GetFileName(final)} ({check.Lufs:0.0} LUFS, {check.Width}x{check.Height}, {check.Fps:0.#} fps)");
         foreach (var o in open)
         {
@@ -426,7 +430,7 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
         }
 
         var listFile = Path.Combine(work, "stuecke.txt");
-        await File.WriteAllTextAsync(listFile, list.ToString(), ct).ConfigureAwait(false);
+        await WriteTextAsync(listFile, list.ToString(), ct).ConfigureAwait(false);
         await RunAsync(["-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", listFile, "-map", "0", "-c", "copy", output], null, ct).ConfigureAwait(false);
         foreach (var f in Directory.GetFiles(work, "stueck_*.mkv"))
         {
@@ -486,7 +490,7 @@ public sealed class StoryReelBuilder(Ffmpeg ffmpeg, ITranscriber transcriber, Ac
             }
 
             var sound = ReelRenderer.AllSfx(edit).Where(s => s.Start >= a - 0.01 && s.Start < b).Select(s => string.Create(Ci, $"{s.Kind} {s.Start:0.0} s")).ToList();
-            list.Add(new Section(a, b, r.Start, r.End, text.Length > 160 ? text[..160] + " …" : text, pic.Count > 0 ? string.Join("; ", pic) : "Originalbild", sound.Count > 0 ? string.Join(", ", sound) : "-"));
+            list.Add(new Section(a, b, r.Start, r.End, text.Length > 160 ? UCut.Captions.TextFit.Cut(text, 160) + " …" : text, pic.Count > 0 ? string.Join("; ", pic) : "Originalbild", sound.Count > 0 ? string.Join(", ", sound) : "-"));
         }
 
         return list;
